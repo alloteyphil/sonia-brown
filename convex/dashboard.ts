@@ -5,14 +5,14 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { requireOwner } from "./lib/auth";
-import { occupiesSlot, buildAvailabilityInput } from "./lib/occupancy";
+import { occupiesSlot, buildAvailabilityInput, isAbandonedCheckout } from "./lib/occupancy";
 import { recomputeBookingMoney } from "./lib/money";
 import { getSettings } from "./lib/settings";
 import { paymentMethod } from "./schema";
 import { assertTransition, type BookingStatus } from "../src/lib/domain/status";
-import { checkSlot } from "../src/lib/domain/availability";
-import { addMinutesToTime, toEpoch, todayInAccra } from "../src/lib/domain/time";
-import { CURRENCY } from "../src/lib/domain/money";
+import { checkSlot, hasClash } from "../src/lib/domain/availability";
+import { addMinutesToTime, endMinutesOf, isValidDate, isValidTime, minutesOf, toEpoch, todayInAccra } from "../src/lib/domain/time";
+import { balanceDue, CURRENCY } from "../src/lib/domain/money";
 import { getPaymentProvider } from "./payments/paystack";
 
 function isAwaitingPayment(b: Doc<"bookings">) {
@@ -23,10 +23,10 @@ async function withCustomer(ctx: QueryCtx, b: Doc<"bookings">) {
   const c = await ctx.db.get(b.customerId);
   return {
     ...b,
-    customerName: c?.name ?? "Unknown",
-    customerPhone: c?.phone ?? "",
+    customerName: b.customerName ?? c?.name ?? "Unknown",
+    customerPhone: b.customerPhone ?? c?.phone ?? "",
     customerEmail: c?.email ?? "",
-    balance: Math.max(0, b.total - b.amountPaid + b.amountRefunded),
+    balance: balanceDue(b),
     awaitingPayment: isAwaitingPayment(b),
     accessToken: undefined,
   };
@@ -51,7 +51,7 @@ export const overview = query({
     const today = todayInAccra();
     const monthPrefix = today.slice(0, 7);
     const all = await ctx.db.query("bookings").withIndex("by_startAt").order("desc").take(1000);
-    const live = all.filter((b) => !(b.status === "cancelled" && b.cancellationReason?.startsWith("Payment not")));
+    const live = all.filter((b) => !isAbandonedCheckout(b));
 
     const upcoming = live
       .filter((b) => b.date >= today && (b.status === "confirmed" || b.status === "pending") && occupiesSlot(b, now))
@@ -69,7 +69,7 @@ export const overview = query({
 
     const outstanding = live
       .filter((b) => b.status === "confirmed" || b.status === "completed")
-      .reduce((s, b) => s + Math.max(0, b.total - b.amountPaid + b.amountRefunded), 0);
+      .reduce((s, b) => s + balanceDue(b), 0);
 
     const pendingRequests = live.filter((b) => b.status === "pending" && !isAwaitingPayment(b));
     const attention = live.filter((b) => b.needsAttention);
@@ -106,7 +106,11 @@ export const bookingsInRange = query({
         .collect(),
     ]);
     const visible = rows.filter(
-      (b) => occupiesSlot(b, now) || b.status === "completed" || (b.status === "cancelled" && !b.cancellationReason?.startsWith("Payment not")) || b.status === "declined",
+      (b) => {
+        if (b.status === "cancelled") return !isAbandonedCheckout(b);
+        // Pending: hide lapsed checkouts, but keep requests Sonia still has to answer.
+        return b.status !== "pending" || b.holdExpiresAt === undefined || occupiesSlot(b, now);
+      },
     );
     return {
       bookings: await Promise.all(visible.sort((a, b) => a.startAt - b.startAt).map((b) => withCustomer(ctx, b))),
@@ -122,7 +126,7 @@ export const listBookings = query({
     const rows = await ctx.db.query("bookings").withIndex("by_startAt").order("desc").take(1000);
     const filtered = includeAbandoned
       ? rows
-      : rows.filter((b) => !(b.status === "cancelled" && b.cancellationReason?.startsWith("Payment not")));
+      : rows.filter((b) => !isAbandonedCheckout(b));
     return Promise.all(filtered.map((b) => withCustomer(ctx, b)));
   },
 });
@@ -181,8 +185,8 @@ export const setStatus = mutation({
     } catch (e) {
       throw new ConvexError((e as Error).message);
     }
-    if (status === "confirmed" && b.holdExpiresAt !== undefined && b.holdExpiresAt < Date.now() && b.amountPaid === 0) {
-      // Re-check the slot if confirming an expired online hold.
+    if (status === "confirmed" && !occupiesSlot(b, Date.now())) {
+      // An expired hold or old request no longer blocks its slot, so it may have been taken.
       const service = await ctx.db.get(b.serviceId);
       const input = await buildAvailabilityInput(ctx, {
         durationMinutes: service?.durationMinutes ?? 0,
@@ -190,7 +194,7 @@ export const setStatus = mutation({
         toDate: b.date,
         excludeBookingId: b._id,
       });
-      const clash = input.bookings.some((x) => x.startTime < b.endTime && b.startTime < x.endTime);
+      const clash = hasClash(b.date, minutesOf(b.startTime), endMinutesOf(b.startTime, b.endTime), input.bookings, 0);
       if (clash) throw new ConvexError("Another booking now overlaps this time. Reschedule it first.");
     }
     await ctx.db.patch(id, {
@@ -210,6 +214,7 @@ export const reschedule = mutation({
   args: { id: v.id("bookings"), date: v.string(), startTime: v.string(), override: v.optional(v.boolean()) },
   handler: async (ctx, { id, date, startTime, override }) => {
     await requireOwner(ctx);
+    if (!isValidDate(date) || !isValidTime(startTime)) throw new ConvexError("Pick a date and a start time.");
     const b = await ctx.db.get(id);
     if (!b) throw new ConvexError("Booking not found");
     if (b.status !== "pending" && b.status !== "confirmed") {

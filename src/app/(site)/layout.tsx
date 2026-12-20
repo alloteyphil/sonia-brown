@@ -9,8 +9,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const info = await getBusinessInfo();
   return (
     <ConvexPublicProvider>
-      {/* .site-theme switches the tokens in globals.css to the customer-site palette and type. */}
-      <div className="site-theme">
+      <div>
         <HashScroll />
         <SiteHeader />
         <main id="main">{children}</main>

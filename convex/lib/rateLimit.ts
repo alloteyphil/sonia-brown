@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 
 /** Fixed-window rate limit stored in Convex (transactional, so it can't be raced). */
@@ -18,7 +19,7 @@ export async function rateLimit(
     return;
   }
   if (existing.count >= limit) {
-    throw new Error("Too many requests. Please wait a few minutes and try again.");
+    throw new ConvexError("Too many requests. Please wait a few minutes and try again.");
   }
   await ctx.db.patch(existing._id, { count: existing.count + 1 });
 }

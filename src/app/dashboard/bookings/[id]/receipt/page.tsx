@@ -20,7 +20,7 @@ export default function ReceiptPage({ params }: { params: Promise<{ id: string }
   const b = useQuery(api.dashboard.bookingDetail, { id });
   if (b === undefined) return <DashboardFormSkeleton />;
   if (b === null) notFound();
-  const isPaid = b.balance === 0;
+  const isPaid = b.balance === 0 && b.amountPaid > 0;
   const rows = b.payments.filter((p) => p.status === "succeeded");
   return (
     <>

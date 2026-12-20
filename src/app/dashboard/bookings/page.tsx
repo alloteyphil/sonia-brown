@@ -16,6 +16,7 @@ import { BOOKING_STATUSES, PAYMENT_STATUSES } from "@/lib/domain/status";
 import { paymentStatusColors, statusColors } from "@/brand/tokens";
 import { BookingRow } from "@/components/dashboard/booking-row";
 
+type When = "upcoming" | "past" | "all";
 type SortKey = "date" | "created" | "balance" | "client";
 
 function BookingsList() {
@@ -23,7 +24,10 @@ function BookingsList() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(params.get("status") ?? "all");
   const [payment, setPayment] = useState(params.get("payment") ?? "all");
-  const [when, setWhen] = useState<"upcoming" | "past" | "all">("upcoming");
+  const [when, setWhen] = useState<When>(() => {
+    const w = params.get("when");
+    return w === "past" || w === "all" ? w : "upcoming";
+  });
   const [sort, setSort] = useState<SortKey>("date");
   const [desc, setDesc] = useState(false);
   const [showAbandoned, setShowAbandoned] = useState(false);
@@ -77,7 +81,7 @@ function BookingsList() {
           <option value="open">Balance outstanding</option>
           {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{paymentStatusColors[s].label}</option>)}
         </Select>
-        <Select aria-label="When" value={when} onChange={(e) => setWhen(e.target.value as typeof when)}>
+        <Select aria-label="When" value={when} onChange={(e) => setWhen(e.target.value as When)}>
           <option value="upcoming">Upcoming</option>
           <option value="past">Past</option>
           <option value="all">All dates</option>

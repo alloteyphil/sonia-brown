@@ -17,3 +17,14 @@ export function formatMoney(pesewas: number, opts: { showDecimals?: boolean } = 
     maximumFractionDigits: 2,
   })}`;
 }
+
+/**
+ * What the client still owes. Nothing once a booking is cancelled or declined,
+ * or once it has been paid in full: a refund after that is a price adjustment.
+ * Refunding part of an unfinished payment puts that amount back on the balance.
+ */
+export function balanceDue(b: { status: string; total: number; amountPaid: number; amountRefunded: number }): number {
+  if (b.status === "cancelled" || b.status === "declined") return 0;
+  if (b.amountPaid >= b.total) return 0;
+  return Math.max(0, b.total - b.amountPaid + b.amountRefunded);
+}

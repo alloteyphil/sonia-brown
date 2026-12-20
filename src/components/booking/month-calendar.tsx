@@ -36,7 +36,7 @@ export function MonthCalendar({
           type="button"
           onClick={() => onMonthChange(addMonths(month, -1))}
           disabled={!canPrev}
-          className="flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-raised disabled:opacity-30"
+          className="flex size-10 items-center justify-center rounded-xl transition-colors hover:bg-raised disabled:opacity-30"
           aria-label="Previous month"
         >
           <ChevronLeft className="size-5" strokeWidth={1.5} />
@@ -46,7 +46,7 @@ export function MonthCalendar({
           type="button"
           onClick={() => onMonthChange(addMonths(month, 1))}
           disabled={!canNext}
-          className="flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-raised disabled:opacity-30"
+          className="flex size-10 items-center justify-center rounded-xl transition-colors hover:bg-raised disabled:opacity-30"
           aria-label="Next month"
         >
           <ChevronRight className="size-5" strokeWidth={1.5} />
@@ -70,10 +70,10 @@ export function MonthCalendar({
               aria-pressed={isSel}
               aria-label={`${format(d, "EEEE d MMMM")}${open ? ", available" : ", unavailable"}`}
               className={cn(
-                "relative flex aspect-square items-center justify-center rounded-[10px] text-[15px] tabular-nums transition-colors duration-150",
+                "relative flex aspect-square items-center justify-center rounded-xl text-[15px] tabular-nums transition-colors duration-150",
                 !inMonth && "invisible",
-                open ? "bg-sky-mist font-medium text-night-sky hover:bg-sky/50" : "text-night-sky/30",
-                isSel && "bg-harbour text-white hover:bg-harbour",
+                open ? "bg-sky-mist font-semibold text-night-sky hover:bg-sky" : "text-night-sky/30",
+                isSel && "bg-night-sky text-white hover:bg-night-sky",
               )}
             >
               {format(d, "d")}

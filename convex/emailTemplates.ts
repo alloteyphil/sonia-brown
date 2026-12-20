@@ -11,7 +11,9 @@ export type EmailTemplate =
   | "status_completed"
   | "rescheduled"
   | "reminder"
-  | "owner_new_booking";
+  | "owner_new_booking"
+  | "payment_unplaced"
+  | "owner_payment_unplaced";
 
 export type EmailData = {
   reference: string;
@@ -46,6 +48,22 @@ const C = {
   horizon: "#E2EAF2",
   muted: "#4A5D72",
 };
+
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** Every text field escaped, ready to place in the HTML. */
+function escapeFields(data: EmailData): EmailData {
+  return Object.fromEntries(
+    Object.entries(data).map(([k, val]) => [k, typeof val === "string" ? escapeHtml(val) : val]),
+  ) as EmailData;
+}
 
 function button(href: string, label: string, color = C.harbour) {
   return `<a href="${href}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:999px;margin:4px 8px 4px 0">${label}</a>`;
@@ -82,7 +100,9 @@ function layout(title: string, body: string) {
   </div></body></html>`;
 }
 
-export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; html: string; to: "client" | "owner" } {
+export function renderEmail(t: EmailTemplate, data: EmailData): { subject: string; html: string; to: "client" | "owner" } {
+  // `d` is for the HTML. Subjects are plain text, so they use `data`.
+  const d = escapeFields(data);
   const first = d.customerName.split(" ")[0];
   const wa = button(`https://wa.me/${d.whatsapp}?text=${encodeURIComponent(`Hi Sonia, about booking ${d.reference}`)}`, "Chat on WhatsApp", "#1f8a5a");
   const links = `<p>${button(d.confirmationUrl, "View booking")}${button(d.icsUrl, "Add to calendar")}${wa}</p>`;
@@ -91,7 +111,7 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
     case "request_received":
       return {
         to: "client",
-        subject: `Booking request received · ${d.reference}`,
+        subject: `Booking request received · ${data.reference}`,
         html: layout(
           `Thanks, ${first}! I've got your request.`,
           `<p>I'll look over the details and confirm within 24 hours. You can pay in person or by mobile money once it's confirmed.</p>${summary(d)}${links}`,
@@ -101,9 +121,9 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
       return {
         to: "client",
         subject:
-          d.status === "confirmed"
-            ? `You're booked! ${d.serviceName} on ${formatDateLong(d.date)}`
-            : `Payment received · ${d.reference}`,
+          data.status === "confirmed"
+            ? `You're booked! ${data.serviceName} on ${formatDateLong(data.date)}`
+            : `Payment received · ${data.reference}`,
         html: layout(
           d.status === "confirmed" ? `You're booked, ${first}!` : `Payment received — thank you!`,
           `<p>I've received ${formatMoney(d.amountPaid)}. ${d.balance > 0 ? `The remaining ${formatMoney(d.balance)} is due on the day.` : "You're fully paid."} I'll handle the cooking, the cleanup and everything in between.</p>${summary(d)}${links}<p style="font-size:13px;color:${C.muted}">${d.cancellationPolicy}</p>`,
@@ -112,13 +132,13 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
     case "status_confirmed":
       return {
         to: "client",
-        subject: `Confirmed: ${d.serviceName} on ${formatDateLong(d.date)}`,
+        subject: `Confirmed: ${data.serviceName} on ${formatDateLong(data.date)}`,
         html: layout(`Your booking is confirmed, ${first}!`, `<p>I'm looking forward to cooking for you.</p>${summary(d)}${links}`),
       };
     case "status_declined":
       return {
         to: "client",
-        subject: `About your booking request ${d.reference}`,
+        subject: `About your booking request ${data.reference}`,
         html: layout(
           `I'm sorry, ${first}`,
           `<p>Unfortunately I can't take this booking${d.cancellationReason ? `: ${d.cancellationReason}` : "."} ${d.amountPaid > 0 ? "Any payment you've made will be refunded." : ""} I'd love to cook for you another time — message me on WhatsApp and we'll find a date.</p>${wa}`,
@@ -127,7 +147,7 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
     case "status_cancelled":
       return {
         to: "client",
-        subject: `Booking cancelled · ${d.reference}`,
+        subject: `Booking cancelled · ${data.reference}`,
         html: layout(
           `Your booking has been cancelled`,
           `<p>${d.cancellationReason ?? "This booking has been cancelled."}</p>${summary(d)}<p style="font-size:13px;color:${C.muted}">${d.cancellationPolicy}</p>${wa}`,
@@ -136,7 +156,7 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
     case "status_completed":
       return {
         to: "client",
-        subject: `Thank you, ${first}!`,
+        subject: `Thank you, ${data.customerName.split(" ")[0]}!`,
         html: layout(
           `Thank you for having me, ${first}`,
           `<p>It was a pleasure cooking for you. If you enjoyed it, I'd be so grateful if you'd tell a friend or tag me on Instagram.</p>${wa}`,
@@ -145,13 +165,13 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
     case "rescheduled":
       return {
         to: "client",
-        subject: `New date for your booking · ${d.reference}`,
+        subject: `New date for your booking · ${data.reference}`,
         html: layout(`Your booking has a new date`, `<p>Here are the updated details:</p>${summary(d)}${links}`),
       };
     case "reminder":
       return {
         to: "client",
-        subject: `See you soon! ${d.serviceName} on ${formatDateLong(d.date)}`,
+        subject: `See you soon! ${data.serviceName} on ${formatDateLong(data.date)}`,
         html: layout(
           `See you in two days, ${first}`,
           `<p>Just a reminder of your booking. Please make sure I'll have access to your kitchen and let me know about any changes to guest numbers or allergies.</p>${summary(d)}${links}`,
@@ -160,10 +180,28 @@ export function renderEmail(t: EmailTemplate, d: EmailData): { subject: string; 
     case "owner_new_booking":
       return {
         to: "owner",
-        subject: `New booking: ${d.serviceName} · ${formatDateLong(d.date)} (${d.reference})`,
+        subject: `New booking: ${data.serviceName} · ${formatDateLong(data.date)} (${data.reference})`,
         html: layout(
           `New booking from ${d.customerName}`,
           `<p>${d.customerPhone} · ${d.customerEmail}</p>${d.dietaryNotes ? `<p><strong>Dietary:</strong> ${d.dietaryNotes}</p>` : ""}${summary(d)}<p>${button(d.dashboardUrl, "Open in dashboard")}</p>`,
+        ),
+      };
+    case "payment_unplaced":
+      return {
+        to: "client",
+        subject: `Payment received, but your booking needs a new date · ${data.reference}`,
+        html: layout(
+          `About your payment, ${first}`,
+          `<p>I've received your payment, but this booking is no longer active, so I can't confirm it. I'll be in touch to refund you or find a new date. Please don't pay again.</p>${summary(d)}${wa}`,
+        ),
+      };
+    case "owner_payment_unplaced":
+      return {
+        to: "owner",
+        subject: `Action needed: payment for an inactive booking (${data.reference})`,
+        html: layout(
+          `${d.customerName} paid, but the booking isn't active`,
+          `<p>Refund the client or arrange a new date.</p><p>${d.customerPhone} · ${d.customerEmail}</p>${summary(d)}<p>${button(d.dashboardUrl, "Open in dashboard")}</p>`,
         ),
       };
   }

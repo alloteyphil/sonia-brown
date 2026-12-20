@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAction, useQuery } from "convex/react";
 import { useForm } from "react-hook-form";
@@ -20,6 +21,7 @@ import { formatMoney } from "@/lib/domain/money";
 import { formatDateLong, formatTime12, todayInAccra } from "@/lib/domain/time";
 import { cn, errorMessage, whatsappLink } from "@/lib/utils";
 import { findSampleMenu } from "@/brand/content";
+import { serviceImage } from "@/brand/images";
 
 type Details = z.output<typeof bookingDetailsSchema>;
 type DetailsInput = z.input<typeof bookingDetailsSchema>;
@@ -37,12 +39,14 @@ export function BookingWizard() {
   const presetSlug = params.get("service");
   // A sample menu can be passed with ?menu=slug ("Start from this menu" on /services).
   const presetMenu = findSampleMenu(params.get("menu"));
+  // Guests can come from the price card on the home page (?guests=6).
+  const presetGuests = Number.parseInt(params.get("guests") ?? "", 10);
   const [step, setStep] = useState(presetSlug ? 1 : 0);
   const [chosenServiceId, setServiceId] = useState<Id<"services"> | null>(null);
   const [date, setDate] = useState<string>();
   const [chosenTime, setTime] = useState<string>();
   const [details, setDetails] = useState<Details>();
-  const [payment, setPayment] = useState<PaymentChoice>("deposit");
+  const [chosenPayment, setPayment] = useState<PaymentChoice>("deposit");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
 
@@ -52,7 +56,7 @@ export function BookingWizard() {
   // A service can be preselected with ?service=slug (from the services page).
   const serviceId = chosenServiceId ?? services?.find((s) => s.slug === presetSlug)?._id ?? null;
   const service = services?.find((s) => s._id === serviceId);
-  const days = useQuery(api.public.availableDays, serviceId ? { serviceId, from: today, days: 120 } : "skip");
+  const days = useQuery(api.public.availableDays, serviceId ? { serviceId, from: today } : "skip");
   const slots = useQuery(api.public.slots, serviceId && date ? { serviceId, date } : "skip");
   const available = useMemo(() => new Set(days ?? []), [days]);
 
@@ -67,7 +71,7 @@ export function BookingWizard() {
   const form = useForm<DetailsInput, unknown, Details>({
     resolver: zodResolver(bookingDetailsSchema),
     mode: "onTouched",
-    defaultValues: { guests: service?.minGuests ?? 2, address: "", occasion: "", dietaryNotes: "", notes: presetMenu ? `I'd like to start from your "${presetMenu.title}" sample menu.` : "", name: "", phone: "", email: "" },
+    defaultValues: { guests: presetGuests > 0 ? presetGuests : 2, address: "", occasion: "", dietaryNotes: "", notes: presetMenu ? `I'd like to start from your "${presetMenu.title}" sample menu.` : "", name: "", phone: "", email: "" },
   });
 
   useEffect(() => {
@@ -83,6 +87,10 @@ export function BookingWizard() {
       return null;
     }
   }, [service, details, depositPercent]);
+
+  // With no deposit (0% in settings) or a free service, there's nothing to charge for that option.
+  const payment: PaymentChoice =
+    quote && ((chosenPayment === "deposit" && quote.depositDue === 0) || quote.total === 0) ? "later" : chosenPayment;
 
   if (services === undefined) {
     return (
@@ -156,14 +164,14 @@ export function BookingWizard() {
   };
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
+    <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
       <div>
         {/* Progress */}
         <ol className="mb-8 flex gap-2" aria-label="Booking steps">
           {STEPS.map((label, i) => (
             <li key={label} className="flex-1">
-              <div className={cn("h-1 rounded-full transition-colors duration-200", i <= currentStep ? "bg-harbour" : "bg-night-sky/10")} />
-              <p className={cn("mt-2 hidden text-[13px] sm:block", i === currentStep ? "font-medium text-night-sky" : "text-muted")}>
+              <div className={cn("h-2 rounded-full transition-colors duration-200", i <= currentStep ? "bg-night-sky" : "bg-sky/35")} />
+              <p className={cn("mt-2 hidden text-sm sm:block", i === currentStep ? "font-semibold text-night-sky" : "text-muted")}>
                 {i + 1}. {label}
               </p>
             </li>
@@ -184,7 +192,7 @@ export function BookingWizard() {
 
         {!submitting && currentStep === 0 && (
           <section>
-            <h2 className="text-3xl">What would you like me to cook?</h2>
+            <h2 className="text-4xl leading-none">What would you like me to cook?</h2>
             <div className="mt-6 grid gap-4">
               {services.length === 0 && <p className="text-muted">No services are open for booking right now.</p>}
               {services.map((s) => (
@@ -200,18 +208,21 @@ export function BookingWizard() {
                     go(1);
                   }}
                   className={cn(
-                    "flex w-full items-start gap-6 rounded-[var(--radius-card)] border bg-white p-5 text-left transition-colors duration-150 hover:border-harbour sm:p-6",
-                    serviceId === s._id ? "border-harbour ring-2 ring-sky/50" : "border-horizon",
+                    "flex w-full flex-col gap-5 rounded-[2rem] border-2 bg-white p-3 text-left transition-colors duration-150 hover:border-night-sky sm:flex-row sm:items-center sm:gap-6",
+                    serviceId === s._id ? "border-night-sky" : "border-transparent",
                   )}
                 >
-                  <div className="flex-1">
-                    <p className="font-display text-2xl">{s.name}</p>
-                    <p className="mt-1 text-muted">{s.description}</p>
+                  <span className="relative block aspect-[16/9] shrink-0 overflow-hidden rounded-[1.5rem] bg-raised sm:aspect-square sm:w-44">
+                    <Image src={serviceImage(s.slug).src} alt="" fill sizes="(min-width: 640px) 240px, 100vw" className="object-cover" />
+                  </span>
+                  <div className="flex-1 px-3 sm:px-0">
+                    <p className="font-display text-3xl font-extrabold leading-none">{s.name}</p>
+                    <p className="mt-2.5 text-muted">{s.description}</p>
                     <p className="mt-3 text-sm text-muted">{s.minGuests} to {s.maxGuests} guests, about {s.durationMinutes / 60} hours</p>
                   </div>
-                  <div className="text-right text-sm text-muted">
+                  <div className="px-3 pb-3 text-sm text-muted sm:pb-0 sm:pr-5 sm:text-right">
                     From
-                    <p className="text-xl font-medium tabular-nums text-night-sky">{formatMoney(s.basePrice + s.pricePerGuest * s.minGuests)}</p>
+                    <p className="font-display text-2xl font-extrabold tabular-nums text-night-sky">{formatMoney(s.basePrice + s.pricePerGuest * s.minGuests)}</p>
                   </div>
                 </button>
               ))}
@@ -221,10 +232,10 @@ export function BookingWizard() {
 
         {!submitting && currentStep === 1 && service && (
           <section>
-            <h2 className="text-3xl">Pick a date and time</h2>
+            <h2 className="text-4xl leading-none">Pick a date and time</h2>
             <p className="mt-1 text-muted">Showing dates I&apos;m free for a {service.name.toLowerCase()} ({service.durationMinutes / 60} hours).</p>
             <div className="mt-6 grid gap-6 md:grid-cols-[1.2fr_1fr]">
-              <div className="rounded-[var(--radius-card)] border border-horizon bg-white p-5">
+              <div className="rounded-[var(--radius-card)] bg-white p-5">
                 <MonthCalendar
                   month={month}
                   onMonthChange={setMonth}
@@ -235,18 +246,18 @@ export function BookingWizard() {
                     setTime(undefined);
                   }}
                   minMonth={parse(today, "yyyy-MM-dd", new Date())}
-                  maxMonth={addDays(parse(today, "yyyy-MM-dd", new Date()), 120)}
+                  maxMonth={addDays(parse(today, "yyyy-MM-dd", new Date()), info?.maxAdvanceDays ?? 180)}
                   loading={days === undefined}
                 />
                 {days && days.length === 0 && (
-                  <p className="mt-4 rounded-[10px] bg-raised p-3 text-sm">
+                  <p className="mt-4 rounded-xl bg-raised p-3 text-sm">
                     I&apos;m fully booked for now.{" "}
                     {info && <a className="font-medium text-harbour-deep underline underline-offset-4" href={whatsappLink(info.whatsapp, "Hi Sonia, do you have any dates coming up?")}>Message me on WhatsApp</a>}{" "}
                     and I&apos;ll see what I can do.
                   </p>
                 )}
               </div>
-              <div className="rounded-[var(--radius-card)] border border-horizon bg-white p-5">
+              <div className="rounded-[var(--radius-card)] bg-white p-5">
                 <p className="font-medium">{date ? formatDateLong(date) : "Choose a date first"}</p>
                 {date && slots === undefined && <Skeleton className="mt-4 h-32" />}
                 {date && slots && slots.length === 0 && <p className="mt-3 text-sm text-muted">That day just filled up. Try another date.</p>}
@@ -260,8 +271,8 @@ export function BookingWizard() {
                         aria-checked={time === s.start}
                         onClick={() => setTime(s.start)}
                         className={cn(
-                          "h-11 rounded-[10px] border px-3 text-[15px] font-medium tabular-nums transition-colors duration-150",
-                          time === s.start ? "border-harbour bg-harbour text-white" : "border-horizon hover:border-harbour",
+                          "h-11 rounded-xl border px-3 text-[15px] font-medium tabular-nums transition-colors duration-150",
+                          time === s.start ? "border-night-sky bg-night-sky text-white" : "border-horizon hover:border-night-sky",
                         )}
                       >
                         {formatTime12(s.start)}
@@ -281,8 +292,8 @@ export function BookingWizard() {
 
         {!submitting && currentStep === 2 && service && (
           <form onSubmit={onDetails} noValidate>
-            <h2 className="text-3xl">Tell me about your event</h2>
-            <div className="mt-6 grid gap-5 rounded-[var(--radius-card)] border border-horizon bg-white p-5 sm:grid-cols-2 sm:p-6">
+            <h2 className="text-4xl leading-none">Tell me about your event</h2>
+            <div className="mt-6 grid gap-5 rounded-[var(--radius-card)] bg-white p-5 sm:grid-cols-2 sm:p-6">
               <Field label={`Number of guests (${service.minGuests}–${service.maxGuests})`} htmlFor="guests" error={form.formState.errors.guests?.message}>
                 <Input id="guests" type="number" inputMode="numeric" min={service.minGuests} max={service.maxGuests} aria-invalid={!!form.formState.errors.guests} {...form.register("guests")} />
               </Field>
@@ -316,10 +327,10 @@ export function BookingWizard() {
           </form>
         )}
 
-        {!submitting && currentStep === 3 && service && date && time && details && quote && (
+        {!submitting && currentStep === 3 && service && date && details && quote && (
           <section>
-            <h2 className="text-3xl">Review and pay</h2>
-            <div className="mt-6 rounded-[var(--radius-card)] border border-horizon bg-white p-5 sm:p-6">
+            <h2 className="text-4xl leading-none">Review and pay</h2>
+            <div className="mt-6 rounded-[var(--radius-card)] bg-white p-5 sm:p-6">
               <table className="w-full text-[15px]">
                 <caption className="sr-only">Price breakdown</caption>
                 <tbody>
@@ -331,7 +342,7 @@ export function BookingWizard() {
                   ))}
                   <tr className="border-t border-horizon">
                     <td className="pt-3 font-medium">Total</td>
-                    <td className="pt-3 text-right text-2xl font-medium tabular-nums">{formatMoney(quote.total)}</td>
+                    <td className="pt-3 text-right font-display text-3xl font-extrabold tabular-nums">{formatMoney(quote.total)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -344,15 +355,15 @@ export function BookingWizard() {
                   { v: "deposit", title: `Pay ${depositPercent}% deposit now`, amount: quote.depositDue, body: "Locks in your date instantly. Balance due on the day." },
                   { v: "full", title: "Pay in full now", amount: quote.total, body: "Nothing left to pay on the day." },
                   { v: "later", title: "Pay later / in person", amount: null, body: "Send a request. I'll confirm, then you pay by MoMo, transfer or cash." },
-                ] as const).map((o) => (
+                ] as const).filter((o) => o.amount !== 0).map((o) => (
                   <label
                     key={o.v}
                     className={cn(
                       "flex cursor-pointer items-start gap-4 rounded-[var(--radius-card)] border bg-white p-4 transition-colors duration-150",
-                      payment === o.v ? "border-harbour ring-2 ring-sky/50" : "border-horizon hover:border-harbour",
+                      payment === o.v ? "border-night-sky ring-1 ring-night-sky" : "border-horizon hover:border-night-sky",
                     )}
                   >
-                    <input type="radio" name="payment" value={o.v} checked={payment === o.v} onChange={() => setPayment(o.v)} className="mt-1 size-4 accent-harbour" />
+                    <input type="radio" name="payment" value={o.v} checked={payment === o.v} onChange={() => setPayment(o.v)} className="mt-1 size-4 accent-night-sky" />
                     <span className="flex-1">
                       <span className="block font-medium">{o.title}</span>
                       <span className="block text-sm text-muted">{o.body}</span>
@@ -365,9 +376,9 @@ export function BookingWizard() {
 
             {info && <p className="mt-5 text-sm text-muted"><span className="font-medium text-night-sky">Cancellation policy:</span> {info.cancellationPolicy}</p>}
 
-            {submitError && (
-              <div role="alert" className="mt-5 rounded-[10px] border border-ember/30 bg-rose-50 p-4 text-sm text-ember">
-                {submitError}
+            {(submitError || !time) && (
+              <div role="alert" className="mt-5 rounded-xl border border-ember/30 bg-rose-50 p-4 text-sm text-ember">
+                {submitError ?? "Sorry, that time was just taken. Please pick another."}
                 {!time && <Button variant="outline" size="sm" className="ml-3" onClick={() => go(1)}>Pick another time</Button>}
               </div>
             )}
@@ -387,9 +398,9 @@ export function BookingWizard() {
       </div>
 
       {/* Summary: a booking slip, set like one of Sonia's menu cards. */}
-      <aside className="menu-card h-fit p-7 lg:sticky lg:top-24">
-        <p className="font-display text-xl">Your booking</p>
-        <dl className="mt-3 divide-y divide-horizon text-[15px]">
+      <aside className="h-fit rounded-[2rem] bg-sky-mist p-7 lg:sticky lg:top-24">
+        <p className="font-display text-2xl font-extrabold">Your booking</p>
+        <dl className="mt-3 divide-y divide-night-sky/10 text-[15px]">
           <div className="flex justify-between gap-6 py-3">
             <dt className="text-muted">Service</dt>
             <dd className={cn("text-right", !service && "text-muted")}>{service?.name ?? "Not chosen yet"}</dd>
@@ -406,12 +417,12 @@ export function BookingWizard() {
           </div>
           <div className="flex justify-between gap-6 py-3">
             <dt className="text-muted">Guests</dt>
-            <dd className={cn("text-right tabular-nums", !details && "text-muted")}>{details ? details.guests : "Not set yet"}</dd>
+            <dd className={cn("text-right tabular-nums", !details && !(presetGuests > 0) && "text-muted")}>{details?.guests ?? (presetGuests > 0 ? presetGuests : "Not set yet")}</dd>
           </div>
           {quote && (
             <div className="flex items-baseline justify-between gap-6 pt-4">
               <dt className="font-medium">Total</dt>
-              <dd className="text-2xl font-medium tabular-nums">{formatMoney(quote.total)}</dd>
+              <dd className="font-display text-3xl font-extrabold tabular-nums">{formatMoney(quote.total)}</dd>
             </div>
           )}
         </dl>

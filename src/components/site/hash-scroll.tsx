@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-const HEADER_OFFSET = 80;
+const HEADER_OFFSET = 88;
 
 /** Scroll so `#id` sits just below the sticky header. */
 export function scrollToId(id: string, behavior: ScrollBehavior = "instant") {

@@ -43,7 +43,7 @@ export function Confirmation({ reference }: { reference: string }) {
   }
   if (booking === null) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-horizon bg-white p-8 text-center">
+      <div className="rounded-[var(--radius-card)] bg-white p-8 text-center">
         <h1 className="text-3xl">We couldn&apos;t find that booking</h1>
         <p className="mt-2 text-muted">Please use the link from your confirmation email, or contact me on WhatsApp.</p>
         <Button asChild className="mt-6"><Link href="/book">Make a booking</Link></Button>
@@ -53,7 +53,10 @@ export function Confirmation({ reference }: { reference: string }) {
 
   const paidOnline = booking.amountPaid > 0;
   const awaitingOnline = booking.paymentChoice !== "later" && !paidOnline && booking.status === "pending";
-  const expired = booking.status === "cancelled" && booking.cancellationReason?.startsWith("Payment not");
+  const inactive = booking.status === "cancelled" || booking.status === "declined";
+  // Money we still hold for a booking that isn't going ahead.
+  const paidButInactive = inactive && booking.needsAttention;
+  const expired = booking.status === "cancelled" && !paidOnline && booking.cancellationReason?.startsWith("Payment not completed");
 
   let icon = <CheckCircle2 className="size-10 text-meadow" strokeWidth={1.5} />;
   let title = `You're booked, ${booking.firstName}`;
@@ -69,6 +72,10 @@ export function Confirmation({ reference }: { reference: string }) {
     icon = <Spinner className="size-10" label={verifying ? "Confirming payment" : "Waiting for payment"} />;
     title = verifying ? "Confirming your payment…" : "Waiting for your payment";
     body = "This page updates automatically as soon as Paystack confirms. Don't close it yet.";
+  } else if (paidButInactive) {
+    icon = <Clock3 className="size-10 text-harbour" strokeWidth={1.5} />;
+    title = `Payment received, ${booking.firstName}`;
+    body = "Your payment came through, but this booking is no longer active. I'll contact you to refund you or find a new date. Please don't pay again.";
   } else if (expired) {
     icon = <XCircle className="size-10 text-ember" strokeWidth={1.5} />;
     title = "Payment wasn't completed";
@@ -84,14 +91,14 @@ export function Confirmation({ reference }: { reference: string }) {
     <div>
       <div className="enter" aria-live="polite">
         <div>{icon}</div>
-        <h1 className="mt-4 text-4xl leading-[1.1] sm:text-5xl">{title}</h1>
+        <h1 className="mt-4 text-5xl leading-[0.95] sm:text-6xl">{title}</h1>
         <p className="mt-4 max-w-md text-lg text-muted">{body}</p>
       </div>
 
       {/* The booking slip: same card as the sample menus. */}
-      <div className="menu-card mt-10 p-7 sm:p-9">
+      <div className="mt-10 rounded-[2rem] bg-white p-7 sm:p-9">
         <div className="flex items-baseline justify-between gap-4 border-b border-horizon pb-4">
-          <p className="font-display text-xl">Your booking</p>
+          <p className="font-display text-2xl font-extrabold">Your booking</p>
           <p className="font-mono text-sm tracking-wider text-night-sky/80">{booking.reference}</p>
         </div>
         <dl className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -102,12 +109,12 @@ export function Confirmation({ reference }: { reference: string }) {
           <div className="sm:col-span-2"><dt className="text-sm text-muted">Address</dt><dd className="font-medium">{booking.address}</dd></div>
         </dl>
         <dl className="mt-6 grid grid-cols-3 gap-4 border-y border-horizon py-4 tabular-nums">
-          <div><dt className="text-sm text-muted">Total</dt><dd className="text-xl font-medium">{formatMoney(booking.total)}</dd></div>
-          <div><dt className="text-sm text-muted">Paid</dt><dd className="text-xl font-medium text-meadow">{formatMoney(booking.amountPaid)}</dd></div>
-          <div><dt className="text-sm text-muted">Balance</dt><dd className="text-xl font-medium">{formatMoney(booking.balance)}</dd></div>
+          <div><dt className="text-sm text-muted">Total</dt><dd className="font-display text-2xl font-extrabold">{formatMoney(booking.total)}</dd></div>
+          <div><dt className="text-sm text-muted">Paid</dt><dd className="font-display text-2xl font-extrabold text-meadow">{formatMoney(booking.amountPaid)}</dd></div>
+          <div><dt className="text-sm text-muted">Balance</dt><dd className="font-display text-2xl font-extrabold">{formatMoney(booking.balance)}</dd></div>
         </dl>
         <div className="mt-6 flex flex-wrap gap-3">
-          {!expired && booking.status !== "declined" && booking.status !== "cancelled" && (
+          {!inactive && (
             <Button asChild variant="outline">
               <a href={`/api/ics/${booking.reference}?t=${t}`}><CalendarPlus />Add to calendar</a>
             </Button>

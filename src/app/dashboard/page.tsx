@@ -31,9 +31,9 @@ export default function OverviewPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Revenue this month" value={formatMoney(stats.revenueThisMonth)} icon={TrendingUp} />
-        <Stat label="Outstanding balances" value={formatMoney(stats.outstanding)} icon={Wallet} href="/dashboard/bookings?payment=open" />
+        <Stat label="Outstanding balances" value={formatMoney(stats.outstanding)} icon={Wallet} href="/dashboard/bookings?payment=open&when=all" />
         <Stat label="Upcoming bookings" value={String(stats.upcomingCount)} icon={CalendarCheck} href="/dashboard/calendar" />
-        <Stat label="Requests to review" value={String(stats.pendingCount)} icon={Inbox} href="/dashboard/bookings?status=pending" />
+        <Stat label="Requests to review" value={String(stats.pendingCount)} icon={Inbox} href="/dashboard/bookings?status=pending&when=all" />
       </div>
 
       {data.attention.length > 0 && (

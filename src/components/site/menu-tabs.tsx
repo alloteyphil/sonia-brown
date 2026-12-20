@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import * as Tabs from "@radix-ui/react-tabs";
+import { Button } from "@/components/ui/button";
 import { menuSlug, type SampleMenu } from "@/brand/content";
 
-export const tabList = "-mx-5 flex gap-7 overflow-x-auto border-b border-horizon px-5 sm:mx-0 sm:px-0";
+export const tabList = "inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-sky-mist p-1.5 [scrollbar-width:none]";
 export const tabTrigger =
-  "-mb-px shrink-0 border-b-2 border-transparent pb-3 pt-1 text-[15px] font-medium text-muted transition-colors duration-150 hover:text-night-sky data-[state=active]:border-harbour data-[state=active]:text-night-sky";
+  "h-11 shrink-0 rounded-full px-5 font-display text-lg font-semibold text-night-sky/75 transition-colors duration-150 hover:text-night-sky data-[state=active]:bg-night-sky data-[state=active]:text-white";
 
 type Group = { slug: string; name: string; menus: SampleMenu[] };
 
@@ -13,17 +14,17 @@ type Group = { slug: string; name: string; menus: SampleMenu[] };
 export function MenuTabs({ groups }: { groups: Group[] }) {
   if (groups.length === 0) return null;
   return (
-    <Tabs.Root defaultValue={groups[0].slug} className="mt-8">
+    <Tabs.Root defaultValue={groups[0].slug} className="mt-10">
       <Tabs.List aria-label="Menus by service" className={tabList}>
         {groups.map((g) => (
           <Tabs.Trigger key={g.slug} value={g.slug} className={tabTrigger}>
-            {g.name} <span className="ml-1 font-normal tabular-nums text-muted">{g.menus.length}</span>
+            {g.name}
           </Tabs.Trigger>
         ))}
       </Tabs.List>
       {groups.map((g) => (
         <Tabs.Content key={g.slug} value={g.slug} className="tabs-panel mt-8 focus-visible:outline-none">
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
             {g.menus.map((m) => (
               <MenuCard key={m.title} menu={m} href={`/book?service=${g.slug}&menu=${menuSlug(m.title)}`} />
             ))}
@@ -34,28 +35,23 @@ export function MenuTabs({ groups }: { groups: Group[] }) {
   );
 }
 
-/** A sample menu set like the card Sonia leaves on the table. */
+/** A sample menu, course by course. */
 export function MenuCard({ menu, href }: { menu: SampleMenu; href?: string }) {
   return (
-    <article className="menu-card flex flex-col px-8 pb-8 pt-10 text-center">
-      <h3 className="text-2xl">{menu.title}</h3>
-      {menu.tag && <p className="mt-1 text-sm text-muted">{menu.tag}</p>}
-      <ol className="mt-6 flex-1 text-[15px] leading-snug text-night-sky/85">
-        {menu.courses.map((c, i) => (
-          <li key={c}>
-            {i > 0 && <span className="mx-auto my-3 block h-px w-6 bg-sky" aria-hidden />}
-            <span className="text-balance">{c}</span>
-          </li>
+    <article className="flex flex-col rounded-[2rem] bg-white p-7">
+      <div className="flex items-start justify-between gap-4">
+        <h3 className="text-[1.75rem] font-extrabold leading-none">{menu.title}</h3>
+        {menu.tag && <p className="shrink-0 rounded-full bg-sky-mist px-3 py-1 text-sm font-medium">{menu.tag}</p>}
+      </div>
+      <ol className="mt-5 flex-1 divide-y divide-horizon">
+        {menu.courses.map((c) => (
+          <li key={c} className="py-3 leading-snug text-night-sky/85">{c}</li>
         ))}
       </ol>
       {href && (
-        <Link
-          href={href}
-          className="mt-8 text-sm font-medium text-harbour-deep underline underline-offset-4 transition-colors hover:text-night-sky"
-          aria-label={`Start a booking from the ${menu.title} menu`}
-        >
-          Start from this menu
-        </Link>
+        <Button asChild variant="secondary" className="mt-6 self-start">
+          <Link href={href} aria-label={`Start a booking from the ${menu.title} menu`}>Start from this menu</Link>
+        </Button>
       )}
     </article>
   );

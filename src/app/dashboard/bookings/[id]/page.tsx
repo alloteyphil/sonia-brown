@@ -209,7 +209,7 @@ function RescheduleDialog({ b }: { b: BookingDetail }) {
         {err && <p role="alert" className="mt-3 text-sm text-ember">{err}</p>}
         <Button
           className="mt-5 w-full"
-          disabled={busy}
+          disabled={busy || !date || !time}
           onClick={async () => {
             setBusy(true);
             setErr(undefined);

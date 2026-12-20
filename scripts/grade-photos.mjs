@@ -79,6 +79,19 @@ const outputs = [
   { out: "gal-puff-puff", src: "stock/gal-puff-puff-pap.jpg", size: SQUARE },
 ];
 
+/**
+ * Plates cut out of overhead photos, for the blue "table" on the site. The
+ * ellipse follows the plate's rim (centre and radii in source pixels) and comes
+ * out as a round, transparent WebP. Shoot straight down and it's a circle.
+ */
+const plates = [
+  { out: "plate-fried-rice", src: "stock/gh-fried-rice.jpg", cx: 838, cy: 892, rx: 722, ry: 722, size: 1200, og: true },
+  { out: "plate-waakye", src: "stock/gh-waakye.jpg", cx: 900, cy: 900, rx: 722, ry: 722, size: 800 },
+  { out: "plate-mac-cheese", src: "stock/soul-mac-cheese.jpg", cx: 616, cy: 893, rx: 522, ry: 432, size: 800 },
+  { out: "plate-plantain", src: "stock/gal-plantain.jpg", cx: 925, cy: 601, rx: 598, ry: 598, size: 800 },
+  { out: "plate-shrimp-grits", src: "stock/soul-shrimp-grits.jpg", cx: 604, cy: 1212, rx: 420, ry: 368, size: 800 },
+];
+
 const GRAIN_SIGMA = 12; // film grain strength; 0 to disable
 const MAX_UPSCALE = 1.4;
 
@@ -140,5 +153,17 @@ async function grade({ out, src, size, crop, position = "attention" }) {
   console.log(`${dest.padEnd(44)} ${W}x${H}  ${Math.round(bytes / 1024)} KB`);
 }
 
+async function cutPlate({ out, src, cx, cy, rx, ry, size, og }) {
+  const region = { left: cx - rx, top: cy - ry, width: rx * 2, height: ry * 2 };
+  const square = await sharp(path.join(SRC, src)).extract(region).resize(size, size, { fit: "fill" }).modulate({ saturation: 1.05 }).toBuffer();
+  const mask = Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 1}" fill="#fff"/></svg>`);
+  const dest = path.join(OUT, `${out}.webp`);
+  await sharp(square).ensureAlpha().composite([{ input: mask, blend: "dest-in" }]).webp({ quality: 84 }).toFile(dest);
+  // The link preview image can't read WebP, so it gets its own PNG.
+  if (og) await sharp(dest).resize(760).png({ palette: true, quality: 90 }).toFile(path.join("assets", "og-plate.png"));
+  console.log(`${dest.padEnd(44)} ${size}x${size}  ${Math.round((await fs.stat(dest)).size / 1024)} KB`);
+}
+
 const only = process.argv[2];
+for (const p of plates) if (!only || p.out.includes(only)) await cutPlate(p);
 for (const o of outputs) if (!only || o.out.includes(only)) await grade(o);

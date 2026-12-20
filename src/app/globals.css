@@ -1,7 +1,7 @@
 @import "tailwindcss";
-@import "@fontsource-variable/fraunces";
 @import "@fontsource-variable/dm-sans";
-@import "@fontsource/young-serif";
+@import "@fontsource/gabarito/600.css";
+@import "@fontsource/gabarito/800.css";
 
 /* Sonia Brown brand tokens (mirrors src/brand/tokens.ts) */
 :root {
@@ -18,22 +18,9 @@
   --muted: #4a5d72;
   --surface: #ffffff;
   --raised: #eef3f8;
-  --display: "Fraunces Variable", Georgia, serif;
+  --display: "Gabarito", "DM Sans Variable", system-ui, sans-serif;
   --radius-control: 9999px;
-  --radius-card: 1.25rem;
-}
-
-/* The customer-facing site: a set table. Linen surfaces, navy ink, and Sonia's
-   blue kept for actions and the plate-rim line. The dashboard keeps the values
-   above. */
-html:has(.site-theme) {
-  --cloud: #f8f6f1;
-  --raised: #f0ece4;
-  --horizon: #e2ddd3;
-  --muted: #4d5a6b;
-  --display: "Young Serif", Georgia, serif;
-  --radius-control: 0.625rem;
-  --radius-card: 0.875rem;
+  --radius-card: 1.5rem;
 }
 
 @theme inline {
@@ -138,31 +125,65 @@ body {
   }
 }
 
-/* Anything Sonia would hand you on paper (a menu, a booking slip) is a white
-   card with a thin sky-blue line set in from the edge, like the rim of a plate. */
-.menu-card {
-  background: #fff;
-  border: 1px solid color-mix(in srgb, var(--night-sky) 12%, transparent);
-  border-radius: 6px;
+/* —— The blue table ——
+   Plates cut out of overhead photos (npm run photos) sit on sky blue. The
+   shadow falls down and to the right, as if lit from one window. */
+.plate {
+  border-radius: 9999px;
   box-shadow:
-    inset 0 0 0 5px #fff,
-    inset 0 0 0 6px var(--sky),
-    0 1px 2px rgba(11, 34, 57, 0.05);
+    0 2px 3px rgba(11, 34, 57, 0.22),
+    10px 22px 38px -6px rgba(11, 52, 92, 0.38);
 }
 
-h1,
-h2,
-h3,
-.font-display {
-  font-family: var(--display);
-  font-optical-sizing: auto;
-  letter-spacing: -0.015em;
+@keyframes set-down {
+  from {
+    transform: translate(1.5rem, -1.5rem) scale(1.07) rotate(-9deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes plate-turn {
+  to {
+    rotate: 28deg;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plate-set {
+    animation: set-down 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--set-delay, 0s);
+  }
+  /* Plates turn a little as the page scrolls. */
+  @supports (animation-timeline: scroll()) {
+    .plate-turn {
+      animation: plate-turn linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 900px;
+    }
+  }
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--display);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  h1,
+  h2 {
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
 }
 
 :focus-visible {
   outline: 3px solid var(--harbour);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 
 @media print {

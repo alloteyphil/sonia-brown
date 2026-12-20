@@ -15,8 +15,8 @@ export default async function BookPage() {
   const configured = Boolean(process.env.NEXT_PUBLIC_CONVEX_URL);
   const info = await getBusinessInfo();
   return (
-    <section className="mx-auto max-w-6xl px-5 pb-10 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="text-4xl leading-[1.1] sm:text-5xl">Let&apos;s get your date in the diary</h1>
+    <section className="mx-auto max-w-7xl px-5 pb-10 pt-10 sm:px-8 sm:pt-16">
+      <h1 className="max-w-[14ch] text-balance text-[3rem] leading-[0.95] sm:max-w-none sm:text-6xl">Let&apos;s get your date in the diary</h1>
       <div className="mt-10">
         {configured ? (
           <Suspense

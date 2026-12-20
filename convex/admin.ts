@@ -2,6 +2,7 @@
 import { v, ConvexError } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireOwner } from "./lib/auth";
+import { isAbandonedCheckout } from "./lib/occupancy";
 import { DEFAULT_SETTINGS, getRules, getSettings } from "./lib/settings";
 
 // ---------- Services ----------
@@ -41,10 +42,15 @@ export const saveService = mutation({
   handler: async (ctx, { id, ...fields }) => {
     await requireOwner(ctx);
     validateService(fields);
-    const slug = slugify(fields.name);
     if (id) {
-      await ctx.db.patch(id, { ...fields, slug });
+      // The slug stays as it was: photos, sample menus and shared links use it.
+      await ctx.db.patch(id, fields);
       return id;
+    }
+    const base = slugify(fields.name) || "service";
+    let slug = base;
+    for (let n = 2; await ctx.db.query("services").withIndex("by_slug", (q) => q.eq("slug", slug)).first(); n++) {
+      slug = `${base}-${n}`;
     }
     return ctx.db.insert("services", { ...fields, slug, archived: false });
   },
@@ -200,7 +206,7 @@ export const listClients = query({
     return customers
       .map((c) => {
         const mine = bookings
-          .filter((b) => b.customerId === c._id && !(b.status === "cancelled" && b.cancellationReason?.startsWith("Payment not")))
+          .filter((b) => b.customerId === c._id && !isAbandonedCheckout(b))
           .sort((a, b) => b.startAt - a.startAt);
         return {
           _id: c._id,

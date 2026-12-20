@@ -11,8 +11,8 @@ import { authClient } from "@/lib/auth-client";
 export default function SignInPage() {
   return (
     <ConvexOwnerProvider>
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-gradient-to-b from-sky-mist to-cloud p-4">
-        <Link href="/"><Wordmark /></Link>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-sky p-4">
+        <Link href="/"><Wordmark className="[&_span]:text-night-sky" /></Link>
         <SignInForm />
       </div>
     </ConvexOwnerProvider>
@@ -22,6 +22,7 @@ export default function SignInPage() {
 function SignInForm() {
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [error, setError] = useState<string | null>(null);
+  const [checkEmail, setCheckEmail] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -33,8 +34,14 @@ function SignInForm() {
     setPending(true);
     const { error } =
       mode === "sign-in"
-        ? await authClient.signIn.email({ email, password })
-        : await authClient.signUp.email({ email, password, name: String(form.get("name") ?? "").trim() || email });
+        ? await authClient.signIn.email({ email, password, callbackURL: "/sign-in" })
+        : await authClient.signUp.email({ email, password, name: String(form.get("name") ?? "").trim() || email, callbackURL: "/sign-in" });
+    // Signing in with an unverified email sends a fresh link.
+    if (mode === "sign-up" ? !error : error?.code === "EMAIL_NOT_VERIFIED") {
+      setPending(false);
+      setCheckEmail(email);
+      return;
+    }
     if (error) {
       setPending(false);
       setError(error.message ?? "Something went wrong. Please try again.");
@@ -45,10 +52,20 @@ function SignInForm() {
     window.location.assign("/dashboard");
   }
 
+  if (checkEmail) {
+    return (
+      <div role="status" className="w-full max-w-sm space-y-4 rounded-[2rem] bg-white p-7">
+        <h1 className="text-3xl">Check your email</h1>
+        <p className="text-sm text-muted">We&apos;ve sent a link to {checkEmail}. Open it to verify your address, then sign in.</p>
+        <Button className="w-full" onClick={() => { setCheckEmail(null); setMode("sign-in"); }}>Back to sign in</Button>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-2xl border border-horizon bg-white p-7 shadow-sm">
+    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-[2rem] bg-white p-7">
       <div>
-        <h1 className="font-display text-2xl">{mode === "sign-in" ? "Sign in" : "Create your account"}</h1>
+        <h1 className="text-3xl">{mode === "sign-in" ? "Sign in" : "Create your account"}</h1>
         <p className="mt-1 text-sm text-muted">
           {mode === "sign-in"
             ? "Owner dashboard — only allowlisted emails can open it."

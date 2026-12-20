@@ -3,8 +3,8 @@
  *
  * Sonia's favourite colour is blue, sky blue in particular, so the whole
  * identity is built around an open-sky palette: a deep "Night Sky" navy for
- * text, a "Harbour Blue" that carries enough contrast for buttons, and the
- * signature "Sky" blue used for highlights, illustration and accents.
+ * text and buttons, a "Harbour Blue" for links and selected states, and the
+ * signature "Sky" blue: the tabletop that Sonia's plates sit on.
  *
  * These values are mirrored as CSS variables in src/app/globals.css.
  * Change a colour in both places to re-skin the whole site and dashboard.
@@ -17,11 +17,11 @@ export const brand = {
   voice:
     "Friendly, confident, first person from Sonia. Warm but never gushing.",
   colors: {
-    nightSky: "#0B2239", // primary text, dark surfaces
+    nightSky: "#0B2239", // primary text, buttons, dark surfaces
     cloud: "#F5F9FD", // page background
-    harbour: "#1C6DB5", // primary CTA (white text = 5.4:1, WCAG AA)
-    harbourDeep: "#14548C", // CTA hover / pressed
-    sky: "#7CC3EE", // signature sky blue: highlights, illustration
+    harbour: "#1C6DB5", // links, selected states (white text = 5.4:1, WCAG AA)
+    harbourDeep: "#14548C", // button hover, links on light
+    sky: "#7CC3EE", // signature sky blue: the tabletop (navy text = 8:1)
     skyMist: "#DDEFFB", // tinted cards, selected states
     horizon: "#E2EAF2", // borders, dividers
     sunlight: "#F2B544", // tiny warm accent (stars, "today" marker)
@@ -29,7 +29,7 @@ export const brand = {
     ember: "#B42318", // danger
   },
   fonts: {
-    display: "Fraunces Variable",
+    display: "Gabarito",
     body: "DM Sans Variable",
   },
   contact: {

@@ -66,6 +66,9 @@ export default defineSchema({
     serviceId: v.id("services"),
     serviceName: v.string(), // snapshot at booking time
     customerId: v.id("customers"),
+    // Contact details as given for this booking (missing on older rows: use the customer).
+    customerName: v.optional(v.string()),
+    customerPhone: v.optional(v.string()),
     date: v.string(), // yyyy-MM-dd in Africa/Accra
     startTime: v.string(), // HH:mm
     endTime: v.string(), // HH:mm

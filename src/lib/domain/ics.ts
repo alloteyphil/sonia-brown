@@ -1,4 +1,4 @@
-import { toEpoch } from "./time";
+import { endMinutesOf, toEpoch } from "./time";
 
 function stamp(epoch: number): string {
   return new Date(epoch).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -18,7 +18,7 @@ export function buildIcs(args: {
   endTime: string;
 }): string {
   const start = toEpoch(args.date, args.startTime);
-  const end = toEpoch(args.date, args.endTime);
+  const end = toEpoch(args.date, "00:00") + endMinutesOf(args.startTime, args.endTime) * 60_000;
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",

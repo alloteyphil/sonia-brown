@@ -12,6 +12,7 @@ export function ownerEmails(): string[] {
  * Set it in the Convex dashboard:
  *   OWNER_EMAILS="sonia@example.com,assistant@example.com"
  *
+ * The email must also be verified, or anyone could sign up with an owner's address.
  * Anyone else who signs up can authenticate, but every dashboard query and
  * mutation is denied here — no exceptions.
  */
@@ -31,6 +32,10 @@ export async function requireOwner(ctx: QueryCtx | MutationCtx | ActionCtx): Pro
         ? `${email} is signed in, but only owner accounts can open the dashboard.`
         : "This account isn't allowed to use the dashboard.",
     );
+  }
+  // `email_verified` in the token (see auth.ts) reaches us as `emailVerified`.
+  if (identity.emailVerified !== true) {
+    throw new Error("Please verify your email first: sign out, sign in again, and use the link we send you.");
   }
   return email;
 }
