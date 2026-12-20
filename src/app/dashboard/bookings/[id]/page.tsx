@@ -54,7 +54,14 @@ function Detail({ b }: { b: BookingDetail }) {
   async function changeStatus(status: "confirmed" | "completed" | "declined" | "cancelled", reason?: string) {
     setBusy(status);
     try {
-      await setStatus({ id: b._id, status, reason });
+      try {
+        await setStatus({ id: b._id, status, reason });
+      } catch (e) {
+        // Sonia may have put two bookings together on purpose, so let her decide.
+        if (status !== "confirmed" || !/overlaps/.test(errorMessage(e))) throw e;
+        if (!confirm("Another booking overlaps this time. Confirm this one anyway?")) throw e;
+        await setStatus({ id: b._id, status, reason, allowOverlap: true });
+      }
       setReasonFor(null);
       toast.success(statusToast[status]);
     } catch (e) {

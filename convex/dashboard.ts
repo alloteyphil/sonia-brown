@@ -175,8 +175,10 @@ export const setStatus = mutation({
     status: v.union(v.literal("confirmed"), v.literal("declined"), v.literal("cancelled"), v.literal("completed")),
     reason: v.optional(v.string()),
     notifyClient: v.optional(v.boolean()),
+    /** Confirm even though another booking overlaps. */
+    allowOverlap: v.optional(v.boolean()),
   },
-  handler: async (ctx, { id, status, reason, notifyClient }) => {
+  handler: async (ctx, { id, status, reason, notifyClient, allowOverlap }) => {
     await requireOwner(ctx);
     const b = await ctx.db.get(id);
     if (!b) throw new ConvexError("Booking not found");
@@ -185,8 +187,8 @@ export const setStatus = mutation({
     } catch (e) {
       throw new ConvexError((e as Error).message);
     }
-    if (status === "confirmed" && !occupiesSlot(b, Date.now())) {
-      // An expired hold or old request no longer blocks its slot, so it may have been taken.
+    if (status === "confirmed" && !allowOverlap) {
+      // An expired hold or old request gives up its slot, so someone else may have it by now.
       const service = await ctx.db.get(b.serviceId);
       const input = await buildAvailabilityInput(ctx, {
         durationMinutes: service?.durationMinutes ?? 0,
@@ -195,7 +197,7 @@ export const setStatus = mutation({
         excludeBookingId: b._id,
       });
       const clash = hasClash(b.date, minutesOf(b.startTime), endMinutesOf(b.startTime, b.endTime), input.bookings, 0);
-      if (clash) throw new ConvexError("Another booking now overlaps this time. Reschedule it first.");
+      if (clash) throw new ConvexError("Another booking overlaps this time. Reschedule one of them first.");
     }
     await ctx.db.patch(id, {
       status,
@@ -239,6 +241,7 @@ export const reschedule = mutation({
       startTime,
       endTime: addMinutesToTime(startTime, duration),
       startAt: toEpoch(date, startTime),
+      slotRequestedAt: Date.now(),
       updatedAt: Date.now(),
     });
     await ctx.scheduler.runAfter(0, internal.emails.send, { template: "rescheduled", bookingId: id });

@@ -115,14 +115,14 @@ describe("owner dashboard", () => {
 
   it("returns null for a booking id that's malformed or from another table", async () => {
     const { t, dinner } = await setup();
-    const sonia = t.withIdentity({ email: "sonia@example.com", emailVerified: true });
+    const sonia = t.withIdentity({ email: "sonia@example.com", email_verified: true });
     expect(await sonia.query(api.dashboard.bookingDetail, { id: "not-a-real-id" })).toBeNull();
     expect(await sonia.query(api.dashboard.bookingDetail, { id: dinner._id })).toBeNull();
   });
 
   it("lets Sonia confirm a request, record cash and see the balance", async () => {
     const { t, dinner, date, time } = await setup();
-    const sonia = t.withIdentity({ email: "sonia@example.com", emailVerified: true });
+    const sonia = t.withIdentity({ email: "sonia@example.com", email_verified: true });
     const r = await t.mutation(internal.bookings.createBooking, { serviceId: dinner._id, date, startTime: time, ...guest() });
     const id = r.bookingId as Id<"bookings">;
 
@@ -142,14 +142,14 @@ describe("owner dashboard", () => {
 
   it("blocked dates disappear from the public calendar", async () => {
     const { t, dinner, date } = await setup();
-    const sonia = t.withIdentity({ email: "sonia@example.com", emailVerified: true });
+    const sonia = t.withIdentity({ email: "sonia@example.com", email_verified: true });
     await sonia.mutation(api.admin.blockDate, { date });
     const days = await t.query(api.public.availableDays, { serviceId: dinner._id, days: 60 });
     expect(days).not.toContain(date);
   });
 });
 
-const SONIA = { email: "sonia@example.com", emailVerified: true };
+const SONIA = { email: "sonia@example.com", email_verified: true };
 type Ctx = Awaited<ReturnType<typeof setup>>;
 
 async function paidLink({ t, dinner, date, time }: Ctx, overrides: Record<string, unknown> = {}) {
@@ -238,9 +238,26 @@ describe("booking requests", () => {
   it("reopens a request's slot after 48 hours and re-checks it on confirm", async () => {
     const s = await setup();
     const old = await s.t.mutation(internal.bookings.createBooking, { serviceId: s.dinner._id, date: s.date, startTime: s.time, ...guest() });
-    await s.t.run((ctx) => ctx.db.patch(old.bookingId, { updatedAt: Date.now() - 49 * 60 * 60_000 }));
+    await s.t.run((ctx) => ctx.db.patch(old.bookingId, { slotRequestedAt: Date.now() - 49 * 60 * 60_000 }));
     await s.t.mutation(internal.bookings.createBooking, { serviceId: s.dinner._id, date: s.date, startTime: s.time, ...guest({ email: "b@example.com" }) });
     await expect(s.t.withIdentity(SONIA).mutation(api.dashboard.setStatus, { id: old.bookingId, status: "confirmed" })).rejects.toThrow(/overlaps/);
+  });
+
+  it("doesn't take a stale request's slot back when Sonia edits it", async () => {
+    const s = await setup();
+    const sonia = s.t.withIdentity(SONIA);
+    const { bookingId: id } = await s.t.mutation(internal.bookings.createBooking, { serviceId: s.dinner._id, date: s.date, startTime: s.time, ...guest() });
+    await s.t.run((ctx) => ctx.db.patch(id, { slotRequestedAt: Date.now() - 49 * 60 * 60_000 }));
+    await s.t.mutation(internal.bookings.createBooking, { serviceId: s.dinner._id, date: s.date, startTime: s.time, ...guest({ email: "b@example.com" }) });
+
+    await sonia.mutation(api.dashboard.updateNotes, { id, internalNotes: "Call back" });
+    await expect(sonia.mutation(api.dashboard.setStatus, { id, status: "confirmed" })).rejects.toThrow(/overlaps/);
+    // Nor when money is recorded on it, which does make it hold its slot.
+    await sonia.mutation(api.dashboard.recordPayment, { id, kind: "charge", amount: 1000, method: "cash", paidAt: Date.now() });
+    await expect(sonia.mutation(api.dashboard.setStatus, { id, status: "confirmed" })).rejects.toThrow(/overlaps/);
+
+    await sonia.mutation(api.dashboard.setStatus, { id, status: "confirmed", allowOverlap: true });
+    expect((await sonia.query(api.dashboard.bookingDetail, { id }))!.status).toBe("confirmed");
   });
 
   it("turns a 0% deposit into a normal request", async () => {
@@ -268,7 +285,7 @@ describe("booking requests", () => {
 describe("owner tools", () => {
   it("needs a verified email", async () => {
     const { t } = await setup();
-    await expect(t.withIdentity({ email: "sonia@example.com", emailVerified: false }).query(api.dashboard.overview, {})).rejects.toThrow(/verify/);
+    await expect(t.withIdentity({ email: "sonia@example.com", email_verified: false }).query(api.dashboard.overview, {})).rejects.toThrow(/verify/);
     await expect(t.withIdentity({ email: "sonia@example.com" }).query(api.dashboard.overview, {})).rejects.toThrow(/verify/);
   });
 
@@ -291,6 +308,24 @@ describe("owner tools", () => {
     const rows = await t.query(api.public.services, {});
     expect(rows.find((x) => x._id === dinner._id)!.slug).toBe("private-dinner");
     expect(rows.map((x) => x.slug)).toContain("private-dinner-2");
+  });
+
+  it("shows a client's newest phone number once Sonia has taken the booking", async () => {
+    const s = await setup();
+    const sonia = s.t.withIdentity(SONIA);
+    const phone = async () => (await sonia.query(api.admin.listClients, {})).find((c) => c.email === "ama.owusu@example.com")!.phone;
+    const { bookingId: id } = await s.t.mutation(internal.bookings.createBooking, {
+      serviceId: s.dinner._id, date: s.date, startTime: s.time, ...guest({ email: "ama.owusu@example.com", name: "Ama Owusu", phone: "024 999 9999" }),
+    });
+    expect(await phone()).toBe("024 555 0101");
+    await sonia.mutation(api.dashboard.setStatus, { id, status: "confirmed" });
+    expect(await phone()).toBe("024 999 9999");
+  });
+
+  it("only accepts whole numbers for guest limits", async () => {
+    const { t, dinner } = await setup();
+    const fields = { name: "Dinner", description: "", basePrice: 1, pricePerGuest: 1, minGuests: 4.5, maxGuests: 8, durationMinutes: 60, sortOrder: 9 };
+    await expect(t.withIdentity(SONIA).mutation(api.admin.saveService, { id: dinner._id, ...fields })).rejects.toThrow(/whole numbers/);
   });
 
   it("lets Sonia clear Instagram and open a longer booking window", async () => {

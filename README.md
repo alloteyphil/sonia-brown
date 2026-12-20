@@ -67,13 +67,13 @@ proxies `/api/auth/*` to it. No third-party auth account is needed.
 2. `npx convex env set BETTER_AUTH_SECRET "$(openssl rand -base64 32)"`
 3. `npx convex env set SITE_URL http://localhost:3000`
 4. `npx convex env set OWNER_EMAILS sonia@example.com`
-5. Visit `/sign-in` → "First time? Create your account", then open the link we email
-   you to verify the address. Without a Resend key the link is in the Convex logs.
-   Accounts made before verification was required get a link at their next sign-in.
+5. Visit `/sign-in` → "First time, or forgot your password?" and use the link we email
+   you to set a password. That also verifies the address. On localhost without a Resend
+   key the link is in the Convex logs; anywhere else a missing key is shown as an error.
 
-Anyone can create an account for testing. Dashboard access is enforced on every
-Convex call and is denied unless the signed-in email is listed in
-`OWNER_EMAILS` and verified (`convex/lib/auth.ts`).
+Only emails in `OWNER_EMAILS` can have an account or be sent a link. Dashboard access
+is enforced on every Convex call and is denied unless the signed-in email is listed
+there and verified (`convex/lib/auth.ts`).
 
 ### 2. Paystack (test mode)
 
@@ -121,8 +121,8 @@ Paystack. A scheduled function releases it if unpaid (plus a 30-minute sweep as
 a safety net). If a payment arrives late and the slot is still free, the booking
 is revived; if not, it's flagged "needs attention" for a refund.
 
-**Pay-later requests** block their slot for 48 hours after the last change. After
-that the slot reopens, and confirming the request re-checks that it's still free.
+**Pay-later requests** block their slot for 48 hours after they're made or rescheduled.
+After that the slot reopens. Confirming a booking always checks for an overlap.
 
 **Availability** (`src/lib/domain/availability.ts`) respects weekly hours,
 blocked dates, minimum notice, max bookings per day, a travel/cleanup buffer
@@ -151,7 +151,7 @@ and price so editing a service never changes past bookings.
 
 ### Security
 Server-side Zod validation, rate limits on booking (per IP, per email and global) and the
-webhook (per IP), verified owner email required by every dashboard function, session-cookie route
+webhook and sign-in (per IP), verified owner email required by every dashboard function, session-cookie route
 protection (`src/proxy.ts`), unguessable access tokens on guest confirmation
 links, no secrets in the client, basic security headers.
 

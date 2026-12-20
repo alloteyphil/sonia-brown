@@ -9,7 +9,11 @@ import { computeQuote } from "@/lib/domain/pricing";
 import { cn } from "@/lib/utils";
 
 /** Pick a service and guest count, see the real price, then carry both into booking. */
-export function QuickQuote({ services, depositPercent }: { services: PublicService[]; depositPercent: number }) {
+export function QuickQuote({ services: all, depositPercent }: { services: PublicService[]; depositPercent: number }) {
+  // Prices need a whole number of guests, so round any odd limits inwards.
+  const services = all
+    .map((s) => ({ ...s, minGuests: Math.max(1, Math.ceil(s.minGuests)), maxGuests: Math.floor(s.maxGuests) }))
+    .filter((s) => s.minGuests <= s.maxGuests);
   const [slug, setSlug] = useState(services[0]?.slug);
   const [wanted, setWanted] = useState(4);
   const service = services.find((s) => s.slug === slug) ?? services[0];

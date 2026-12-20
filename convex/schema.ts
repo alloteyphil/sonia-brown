@@ -92,6 +92,8 @@ export default defineSchema({
     holdExpiresAt: v.optional(v.number()),
     cancellationReason: v.optional(v.string()),
     needsAttention: v.optional(v.string()),
+    // When this time slot was asked for: set by booking and rescheduling only (older rows: createdAt).
+    slotRequestedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

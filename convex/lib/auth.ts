@@ -13,8 +13,7 @@ export function ownerEmails(): string[] {
  *   OWNER_EMAILS="sonia@example.com,assistant@example.com"
  *
  * The email must also be verified, or anyone could sign up with an owner's address.
- * Anyone else who signs up can authenticate, but every dashboard query and
- * mutation is denied here — no exceptions.
+ * Every dashboard query and mutation checks this — no exceptions.
  */
 export async function requireOwner(ctx: QueryCtx | MutationCtx | ActionCtx): Promise<string> {
   const identity = await ctx.auth.getUserIdentity();
@@ -33,9 +32,10 @@ export async function requireOwner(ctx: QueryCtx | MutationCtx | ActionCtx): Pro
         : "This account isn't allowed to use the dashboard.",
     );
   }
-  // `email_verified` in the token (see auth.ts) reaches us as `emailVerified`.
-  if (identity.emailVerified !== true) {
-    throw new Error("Please verify your email first: sign out, sign in again, and use the link we send you.");
+  // Better Auth is a `customJwt` provider, and Convex passes those claims through under
+  // their raw names: this is `email_verified` (see auth.ts), never `emailVerified`.
+  if (identity.email_verified !== true) {
+    throw new Error("Please verify your email first: sign out, then choose \"First time, or forgot your password?\".");
   }
   return email;
 }

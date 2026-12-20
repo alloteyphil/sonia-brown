@@ -137,6 +137,7 @@ export const createBooking = internalMutation({
       paymentStatus: "unpaid",
       paymentChoice,
       holdExpiresAt: online ? now + HOLD_MINUTES * 60_000 : undefined,
+      slotRequestedAt: now,
       createdAt: now,
       updatedAt: now,
     });

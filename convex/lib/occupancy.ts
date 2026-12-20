@@ -8,7 +8,7 @@ import { getRules, getSettings } from "./settings";
 export const HOLD_EXPIRED_REASON = "Payment not completed within 15 minutes";
 export const CHECKOUT_FAILED_REASON = "Payment could not be started";
 
-/** An unpaid "pay later" request stops blocking its slot if Sonia hasn't touched it for this long. */
+/** An unpaid "pay later" request stops blocking its slot this long after it was made or rescheduled. */
 export const REQUEST_HOLD_MS = 48 * 60 * 60_000;
 
 /** An online checkout that was never paid. Anything with money or a flag on it is not abandoned. */
@@ -24,7 +24,9 @@ export function isAbandonedCheckout(b: Doc<"bookings">): boolean {
 /** A booking blocks the calendar if it's confirmed, or pending and neither an expired hold nor a stale request. */
 export function occupiesSlot(b: Doc<"bookings">, now: number): boolean {
   if (b.status !== "pending" && b.status !== "confirmed") return false;
-  if (b.status === "pending" && b.paymentChoice === "later" && b.amountPaid === 0 && b.updatedAt + REQUEST_HOLD_MS < now) {
+  // Not `updatedAt`: saving a note mustn't take back a slot someone else may have booked.
+  const requestedAt = b.slotRequestedAt ?? b.createdAt;
+  if (b.status === "pending" && b.paymentChoice === "later" && b.amountPaid === 0 && requestedAt + REQUEST_HOLD_MS < now) {
     return false;
   }
   if (b.holdExpiresAt !== undefined && b.holdExpiresAt < now && b.amountPaid === 0) return false;
