@@ -66,6 +66,9 @@ export default defineSchema({
     serviceId: v.id("services"),
     serviceName: v.string(), // snapshot at booking time
     customerId: v.id("customers"),
+    // Contact details as given for this booking (missing on older rows: use the customer).
+    customerName: v.optional(v.string()),
+    customerPhone: v.optional(v.string()),
     date: v.string(), // yyyy-MM-dd in Africa/Accra
     startTime: v.string(), // HH:mm
     endTime: v.string(), // HH:mm
@@ -89,6 +92,8 @@ export default defineSchema({
     holdExpiresAt: v.optional(v.number()),
     cancellationReason: v.optional(v.string()),
     needsAttention: v.optional(v.string()),
+    // When this time slot was asked for: set by booking and rescheduling only (older rows: createdAt).
+    slotRequestedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

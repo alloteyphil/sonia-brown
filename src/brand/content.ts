@@ -60,6 +60,7 @@ export type BusinessInfo = {
   depositPercent: number;
   cancellationPolicy: string;
   leadTimeHours: number;
+  maxAdvanceDays: number;
 };
 
 export const fallbackBusiness: BusinessInfo = {
@@ -73,6 +74,7 @@ export const fallbackBusiness: BusinessInfo = {
   cancellationPolicy:
     "Cancel more than 7 days before your booking for a full refund of your deposit. Within 7 days, the deposit covers ingredients already bought and isn't refundable.",
   leadTimeHours: 48,
+  maxAdvanceDays: 180,
 };
 
 export const howItWorks = [

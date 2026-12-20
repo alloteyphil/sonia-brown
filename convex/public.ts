@@ -4,8 +4,9 @@ import { addDays, format, parse } from "date-fns";
 import { query } from "./_generated/server";
 import { getSettings } from "./lib/settings";
 import { buildAvailabilityInput } from "./lib/occupancy";
+import { balanceDue } from "../src/lib/domain/money";
 import { availableDates, slotsForDate } from "../src/lib/domain/availability";
-import { todayInAccra, addMinutesToTime } from "../src/lib/domain/time";
+import { todayInAccra, addMinutesToTime, isValidDate } from "../src/lib/domain/time";
 
 export const services = query({
   args: {},
@@ -43,6 +44,7 @@ export const businessInfo = query({
       depositPercent: s.depositPercent,
       cancellationPolicy: s.cancellationPolicy,
       leadTimeHours: s.leadTimeHours,
+      maxAdvanceDays: s.maxAdvanceDays,
     };
   },
 });
@@ -53,7 +55,9 @@ export const availableDays = query({
     const service = await ctx.db.get(args.serviceId);
     if (!service || service.archived) return [];
     const from = args.from ?? todayInAccra();
-    const days = Math.min(args.days ?? 62, 120);
+    // Today through the last bookable day. The ceiling only bounds the work per query.
+    const { maxAdvanceDays } = await getSettings(ctx);
+    const days = Math.min(args.days ?? Infinity, maxAdvanceDays + 1, 731);
     const to = format(addDays(parse(from, "yyyy-MM-dd", new Date()), days), "yyyy-MM-dd");
     const input = await buildAvailabilityInput(ctx, {
       durationMinutes: service.durationMinutes,
@@ -67,6 +71,7 @@ export const availableDays = query({
 export const slots = query({
   args: { serviceId: v.id("services"), date: v.string() },
   handler: async (ctx, args) => {
+    if (!isValidDate(args.date)) return [];
     const service = await ctx.db.get(args.serviceId);
     if (!service || service.archived) return [];
     const input = await buildAvailabilityInput(ctx, {
@@ -108,10 +113,11 @@ export const bookingByReference = query({
       total: b.total,
       depositDue: b.depositDue,
       amountPaid: b.amountPaid,
-      balance: Math.max(0, b.total - b.amountPaid + b.amountRefunded),
+      balance: balanceDue(b),
       holdExpiresAt: b.holdExpiresAt ?? null,
       cancellationReason: b.cancellationReason,
-      firstName: customer?.name.split(" ")[0] ?? "",
+      needsAttention: b.needsAttention !== undefined,
+      firstName: (b.customerName ?? customer?.name)?.split(" ")[0] ?? "",
       whatsapp: settings.whatsapp,
       cancellationPolicy: settings.cancellationPolicy,
     };

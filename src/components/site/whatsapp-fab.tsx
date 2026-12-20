@@ -1,12 +1,26 @@
 "use client";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { whatsappLink } from "@/lib/utils";
 
-/** Floating "Chat on WhatsApp" button. Hidden on /book, which has its own WhatsApp link. */
+/**
+ * Floating "Chat on WhatsApp" button. Hidden on /book and /contact, which have their own WhatsApp
+ * links, and at the top of the home page, where it would cover the price card.
+ */
 export function WhatsAppFab({ number }: { number: string }) {
   const pathname = usePathname();
-  if (pathname.startsWith("/book")) return null;
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 560);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  if (pathname === "/" && !scrolled) return null;
+  if (pathname.startsWith("/book") || pathname === "/contact") return null;
   return (
     <a
       href={whatsappLink(number, "Hi Sonia, I'd like to ask about booking.")}

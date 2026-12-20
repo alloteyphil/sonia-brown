@@ -1,16 +1,16 @@
 /** Guest booking flow: create, hold, pay, confirm. */
 import { v, ConvexError } from "convex/values";
-import { action, internalMutation, internalQuery } from "./_generated/server";
+import { action, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { bookingRequestSchema } from "../src/lib/domain/validation";
 import { makeReference, randomCode } from "../src/lib/domain/validation";
 import { computeQuote, PricingError } from "../src/lib/domain/pricing";
-import { checkSlot } from "../src/lib/domain/availability";
-import { addMinutesToTime, toEpoch } from "../src/lib/domain/time";
+import { checkSlot, hasClash } from "../src/lib/domain/availability";
+import { addMinutesToTime, endMinutesOf, isValidDate, minutesOf, toEpoch } from "../src/lib/domain/time";
 import { CURRENCY } from "../src/lib/domain/money";
 import { getSettings } from "./lib/settings";
-import { buildAvailabilityInput, occupiesSlot } from "./lib/occupancy";
+import { buildAvailabilityInput, CHECKOUT_FAILED_REASON, HOLD_EXPIRED_REASON, occupiesSlot } from "./lib/occupancy";
 import { rateLimit } from "./lib/rateLimit";
 import { recomputeBookingMoney } from "./lib/money";
 import { getPaymentProvider } from "./payments/paystack";
@@ -49,6 +49,11 @@ export const createBooking = internalMutation({
       throw new ConvexError(parsed.error.issues[0]?.message ?? "Please check your details.");
     }
     const req = parsed.data;
+    if (!isValidDate(req.date)) throw new ConvexError("Pick a date.");
+
+    // Per client first, so one caller can't use up everyone else's allowance.
+    const { ip } = await ctx.meta.getRequestMetadata();
+    if (ip) await rateLimit(ctx, `book:ip:${ip}`, 15, 60 * 60_000);
 
     await rateLimit(ctx, `book:${req.email}`, 5, 60 * 60_000);
     await rateLimit(ctx, "book:all", 120, 60 * 60_000);
@@ -74,15 +79,14 @@ export const createBooking = internalMutation({
     const slot = checkSlot(req.date, req.startTime, input);
     if (!slot.ok) throw new ConvexError(slot.reason);
 
-    // Upsert the customer by email.
+    // Find or add the customer by email. The email isn't verified, so never change
+    // an existing customer here: this booking keeps its own name and phone.
     const now = Date.now();
     let customer = await ctx.db
       .query("customers")
       .withIndex("by_email", (q) => q.eq("email", req.email))
       .first();
-    if (customer) {
-      await ctx.db.patch(customer._id, { name: req.name, phone: req.phone });
-    } else {
+    if (!customer) {
       const id = await ctx.db.insert("customers", {
         name: req.name,
         email: req.email,
@@ -103,13 +107,18 @@ export const createBooking = internalMutation({
       reference = makeReference();
     }
 
-    const online = req.paymentChoice !== "later";
+    // With nothing to charge (0% deposit or a free service) it's a normal request.
+    const chargeAmount = req.paymentChoice === "full" ? quote.total : req.paymentChoice === "deposit" ? quote.depositDue : 0;
+    const online = chargeAmount > 0;
+    const paymentChoice = online ? req.paymentChoice : "later";
     const bookingId = await ctx.db.insert("bookings", {
       reference,
       accessToken: randomCode(24),
       serviceId: service._id,
       serviceName: service.name,
       customerId: customer._id,
+      customerName: req.name,
+      customerPhone: req.phone,
       date: req.date,
       startTime: req.startTime,
       endTime: addMinutesToTime(req.startTime, service.durationMinutes),
@@ -126,8 +135,9 @@ export const createBooking = internalMutation({
       amountPaid: 0,
       amountRefunded: 0,
       paymentStatus: "unpaid",
-      paymentChoice: req.paymentChoice,
+      paymentChoice,
       holdExpiresAt: online ? now + HOLD_MINUTES * 60_000 : undefined,
+      slotRequestedAt: now,
       createdAt: now,
       updatedAt: now,
     });
@@ -149,7 +159,7 @@ export const createBooking = internalMutation({
       reference,
       accessToken: booking.accessToken,
       email: req.email,
-      chargeAmount: req.paymentChoice === "full" ? quote.total : quote.depositDue,
+      chargeAmount,
     };
   },
 });
@@ -179,7 +189,7 @@ export const releaseHold = internalMutation({
     if (b && b.status === "pending" && b.amountPaid === 0) {
       await ctx.db.patch(bookingId, {
         status: "cancelled",
-        cancellationReason: "Payment could not be started",
+        cancellationReason: CHECKOUT_FAILED_REASON,
         holdExpiresAt: undefined,
         updatedAt: Date.now(),
       });
@@ -197,7 +207,7 @@ export const expireHold = internalMutation({
     if (b.holdExpiresAt > Date.now()) return;
     await ctx.db.patch(bookingId, {
       status: "cancelled",
-      cancellationReason: "Payment not completed within 15 minutes",
+      cancellationReason: HOLD_EXPIRED_REASON,
       updatedAt: Date.now(),
     });
   },
@@ -216,13 +226,32 @@ export const sweepExpiredHolds = internalMutation({
       if (b.holdExpiresAt !== undefined && b.holdExpiresAt < now && b.amountPaid === 0) {
         await ctx.db.patch(b._id, {
           status: "cancelled",
-          cancellationReason: "Payment not completed within 15 minutes",
+          cancellationReason: HOLD_EXPIRED_REASON,
           updatedAt: now,
         });
       }
     }
   },
 });
+
+/** Whether a booking that lost its hold could still go ahead at its original time. */
+async function slotStillFree(ctx: MutationCtx, booking: Doc<"bookings">): Promise<boolean> {
+  const input = await buildAvailabilityInput(ctx, {
+    durationMinutes: 0,
+    fromDate: booking.date,
+    toDate: booking.date,
+    excludeBookingId: booking._id,
+  });
+  if (input.blockedDates.includes(booking.date)) return false;
+  if (input.bookings.filter((b) => b.date === booking.date).length >= input.settings.maxBookingsPerDay) return false;
+  return !hasClash(
+    booking.date,
+    minutesOf(booking.startTime),
+    endMinutesOf(booking.startTime, booking.endTime),
+    input.bookings,
+    input.settings.bufferMinutes,
+  );
+}
 
 /**
  * Apply a verified, successful provider charge. Idempotent: replays of the same
@@ -272,49 +301,50 @@ export const applyVerifiedCharge = internalMutation({
     const settings = await getSettings(ctx);
     const now = Date.now();
 
-    if (booking.status === "pending") {
-      await ctx.db.patch(booking._id, {
-        holdExpiresAt: undefined,
-        status: settings.autoConfirmPaid && paymentStatus !== "unpaid" ? "confirmed" : "pending",
-        updatedAt: now,
-      });
-    } else if (booking.status === "cancelled" && booking.cancellationReason?.startsWith("Payment not")) {
-      // Paid after the hold expired: revive it if the slot is still free.
-      const input = await buildAvailabilityInput(ctx, {
-        durationMinutes: 0,
-        fromDate: booking.date,
-        toDate: booking.date,
-        excludeBookingId: booking._id,
-      });
-      const clash = input.bookings.some(
-        (b) => b.startTime < booking.endTime && booking.startTime < b.endTime,
-      );
-      const dayFull = input.bookings.length >= input.settings.maxBookingsPerDay;
-      if (!clash && !dayFull) {
+    const holdLapsed =
+      booking.status === "pending" && booking.holdExpiresAt !== undefined && booking.holdExpiresAt < now && booking.amountPaid === 0;
+    const released =
+      booking.status === "cancelled" &&
+      (booking.cancellationReason === HOLD_EXPIRED_REASON || booking.cancellationReason === CHECKOUT_FAILED_REASON);
+    let active = booking.status !== "cancelled" && booking.status !== "declined";
+
+    if (holdLapsed || released) {
+      // Paid after the hold ended: carry on only if the slot is still free.
+      active = await slotStillFree(ctx, booking);
+      if (!active) {
         await ctx.db.patch(booking._id, {
-          status: settings.autoConfirmPaid ? "confirmed" : "pending",
-          cancellationReason: undefined,
+          status: "cancelled",
+          cancellationReason: booking.cancellationReason ?? HOLD_EXPIRED_REASON,
           holdExpiresAt: undefined,
-          updatedAt: now,
-        });
-      } else {
-        await ctx.db.patch(booking._id, {
           needsAttention:
             "Payment arrived after the 15-minute hold expired and the slot was taken. Refund the client or arrange a new date.",
           updatedAt: now,
         });
       }
+    } else if (!active) {
+      await ctx.db.patch(booking._id, {
+        needsAttention: `The client paid online after this booking was ${booking.status}. Refund them or arrange a new date.`,
+        updatedAt: now,
+      });
+    }
+    if (active && (booking.status === "pending" || released)) {
+      await ctx.db.patch(booking._id, {
+        status: settings.autoConfirmPaid && paymentStatus !== "unpaid" ? "confirmed" : "pending",
+        cancellationReason: undefined,
+        holdExpiresAt: undefined,
+        updatedAt: now,
+      });
     }
 
     await ctx.scheduler.runAfter(0, internal.emails.send, {
-      template: "payment_received",
+      template: active ? "payment_received" : "payment_unplaced",
       bookingId: booking._id,
     });
-    if (settings.notifyOnNewBooking && booking.amountPaid === 0) {
-      await ctx.scheduler.runAfter(0, internal.emails.send, {
-        template: "owner_new_booking",
-        bookingId: booking._id,
-      });
+    if (!active) {
+      // Money needs returning, so this is sent whatever the notification setting.
+      await ctx.scheduler.runAfter(0, internal.emails.send, { template: "owner_payment_unplaced", bookingId: booking._id });
+    } else if (settings.notifyOnNewBooking && booking.amountPaid === 0) {
+      await ctx.scheduler.runAfter(0, internal.emails.send, { template: "owner_new_booking", bookingId: booking._id });
     }
     return { applied: true, reason: "ok" };
   },
@@ -362,7 +392,7 @@ export const start = action({
     } = await ctx.runMutation(internal.bookings.createBooking, args);
 
     const confirmationUrl = `${siteUrl()}/book/confirmation/${created.reference}?t=${created.accessToken}`;
-    if (args.paymentChoice === "later") {
+    if (created.chargeAmount <= 0) {
       return { kind: "confirmation", url: confirmationUrl, reference: created.reference };
     }
 
@@ -385,7 +415,7 @@ export const start = action({
     } catch (e) {
       await ctx.runMutation(internal.bookings.releaseHold, { bookingId: created.bookingId });
       throw new ConvexError(
-        e instanceof Error ? e.message : "We couldn't start the payment. Please try again.",
+        e instanceof ConvexError && typeof e.data === "string" ? e.data : "We couldn't start the payment. Please try again.",
       );
     }
   },

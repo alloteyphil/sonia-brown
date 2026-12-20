@@ -2,6 +2,7 @@
 import { v, ConvexError } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireOwner } from "./lib/auth";
+import { isAbandonedCheckout } from "./lib/occupancy";
 import { DEFAULT_SETTINGS, getRules, getSettings } from "./lib/settings";
 
 // ---------- Services ----------
@@ -32,6 +33,7 @@ function slugify(s: string) {
 function validateService(s: { name: string; basePrice: number; pricePerGuest: number; minGuests: number; maxGuests: number; durationMinutes: number }) {
   if (s.name.trim().length < 2) throw new ConvexError("Give the service a name.");
   if ([s.basePrice, s.pricePerGuest].some((n) => !Number.isInteger(n) || n < 0)) throw new ConvexError("Prices can't be negative.");
+  if (!Number.isInteger(s.minGuests) || !Number.isInteger(s.maxGuests)) throw new ConvexError("Guest limits must be whole numbers.");
   if (s.minGuests < 1 || s.maxGuests < s.minGuests) throw new ConvexError("Check the guest range.");
   if (s.durationMinutes < 30 || s.durationMinutes > 16 * 60) throw new ConvexError("Duration should be between 30 minutes and 16 hours.");
 }
@@ -41,10 +43,15 @@ export const saveService = mutation({
   handler: async (ctx, { id, ...fields }) => {
     await requireOwner(ctx);
     validateService(fields);
-    const slug = slugify(fields.name);
     if (id) {
-      await ctx.db.patch(id, { ...fields, slug });
+      // The slug stays as it was: photos, sample menus and shared links use it.
+      await ctx.db.patch(id, fields);
       return id;
+    }
+    const base = slugify(fields.name) || "service";
+    let slug = base;
+    for (let n = 2; await ctx.db.query("services").withIndex("by_slug", (q) => q.eq("slug", slug)).first(); n++) {
+      slug = `${base}-${n}`;
     }
     return ctx.db.insert("services", { ...fields, slug, archived: false });
   },
@@ -200,13 +207,18 @@ export const listClients = query({
     return customers
       .map((c) => {
         const mine = bookings
-          .filter((b) => b.customerId === c._id && !(b.status === "cancelled" && b.cancellationReason?.startsWith("Payment not")))
+          .filter((b) => b.customerId === c._id && !isAbandonedCheckout(b))
           .sort((a, b) => b.startAt - a.startAt);
+        // Bookings carry their own contact details, so show the newest. Only from ones Sonia
+        // took on: anyone can send a request using someone else's email.
+        const latest = mine
+          .filter((b) => b.status === "confirmed" || b.status === "completed")
+          .reduce<(typeof mine)[number] | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined);
         return {
           _id: c._id,
-          name: c.name,
+          name: latest?.customerName ?? c.name,
           email: c.email,
-          phone: c.phone,
+          phone: latest?.customerPhone ?? c.phone,
           bookingCount: mine.length,
           completedCount: mine.filter((b) => b.status === "completed").length,
           totalSpent: mine.reduce((s, b) => s + b.amountPaid - b.amountRefunded, 0),

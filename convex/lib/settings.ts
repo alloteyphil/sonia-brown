@@ -39,7 +39,8 @@ export const DEFAULT_RULES: WeeklyRule[] = [
 
 export async function getSettings(ctx: QueryCtx): Promise<Settings & { _id?: Doc<"settings">["_id"] }> {
   const doc = await ctx.db.query("settings").first();
-  return doc ? { ...DEFAULT_SETTINGS, ...doc } : DEFAULT_SETTINGS;
+  // `instagram` is optional, so a missing value means it was cleared, not that it needs the default.
+  return doc ? { ...DEFAULT_SETTINGS, ...doc, instagram: doc.instagram } : DEFAULT_SETTINGS;
 }
 
 export async function getRules(ctx: QueryCtx): Promise<WeeklyRule[]> {

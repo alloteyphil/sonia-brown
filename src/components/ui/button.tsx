@@ -8,9 +8,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-harbour text-white hover:bg-harbour-deep shadow-sm",
+        primary: "bg-night-sky text-white hover:bg-harbour-deep",
         secondary: "bg-sky-mist text-night-sky hover:bg-sky/40",
-        outline: "border border-horizon bg-white text-night-sky hover:border-harbour hover:text-harbour",
+        outline: "border border-night-sky/20 bg-white text-night-sky hover:border-night-sky",
         ghost: "text-night-sky hover:bg-sky-mist",
         dark: "bg-night-sky text-white hover:bg-night-sky/90",
         light: "bg-white text-night-sky hover:bg-white/90",
@@ -20,7 +20,7 @@ const buttonVariants = cva(
       size: {
         sm: "h-9 px-4 text-sm",
         md: "h-11 px-5 text-[15px]",
-        lg: "h-13 px-7 text-base",
+        lg: "h-14 px-8 text-[17px]",
         icon: "size-10",
       },
     },

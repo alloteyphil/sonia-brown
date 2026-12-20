@@ -1,5 +1,5 @@
 import { addDays, format, parse } from "date-fns";
-import { minutesOf, timeOf, toEpoch, weekdayOf } from "./time";
+import { endMinutesOf, minutesOf, timeOf, toEpoch, weekdayOf } from "./time";
 
 export type WeeklyRule = {
   weekday: number; // 0 = Sunday
@@ -37,6 +37,30 @@ function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number) {
   return aStart < bEnd && bStart < aEnd;
 }
 
+/**
+ * Whether [start, end) minutes on `date` overlaps a booking, including one from
+ * the day before that runs past midnight. `bufferMinutes` is kept on both sides.
+ */
+export function hasClash(
+  date: string,
+  start: number,
+  end: number,
+  bookings: OccupiedBooking[],
+  bufferMinutes: number,
+): boolean {
+  const shiftDay = (n: number) => format(addDays(parse(date, "yyyy-MM-dd", new Date()), n), "yyyy-MM-dd");
+  const offsets: Record<string, number> = { [shiftDay(-1)]: -1440, [date]: 0, [shiftDay(1)]: 1440 };
+  return bookings.some((b) => {
+    const offset = offsets[b.date];
+    if (offset === undefined) return false;
+    const bStart = minutesOf(b.startTime) + offset;
+    const bEnd = endMinutesOf(b.startTime, b.endTime) + offset;
+    // Nights apart aren't a travel problem: across days only a real overrun past midnight counts.
+    const crossesDay = offset === 0 || (offset < 0 ? bEnd > 0 : end > 1440);
+    return crossesDay && overlaps(start - bufferMinutes, end + bufferMinutes, bStart, bEnd);
+  });
+}
+
 /** All start times on `date` that a booking of `durationMinutes` could take. */
 export function slotsForDate(date: string, input: AvailabilityInput): string[] {
   const { rules, blockedDates, settings, bookings, durationMinutes, now } = input;
@@ -53,20 +77,14 @@ export function slotsForDate(date: string, input: AvailabilityInput): string[] {
   const open = minutesOf(rule.start);
   const close = minutesOf(rule.end);
   const slots: string[] = [];
+  const yesterday = format(addDays(parse(date, "yyyy-MM-dd", new Date()), -1), "yyyy-MM-dd");
+  const nearby = bookings.filter((b) => b.date === date || b.date === yesterday);
 
   for (let t = open; t + durationMinutes <= close; t += settings.slotIntervalMinutes) {
     const start = timeOf(t);
     const startAt = toEpoch(date, start);
     if (startAt < earliest || startAt > latest) continue;
-    const clash = sameDay.some((b) =>
-      overlaps(
-        t - settings.bufferMinutes,
-        t + durationMinutes + settings.bufferMinutes,
-        minutesOf(b.startTime),
-        minutesOf(b.endTime),
-      ),
-    );
-    if (!clash) slots.push(start);
+    if (!hasClash(date, t, t + durationMinutes, nearby, settings.bufferMinutes)) slots.push(start);
   }
   return slots;
 }

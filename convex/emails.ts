@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { addDays, format } from "date-fns";
 import { internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { balanceDue } from "../src/lib/domain/money";
 import { getSettings } from "./lib/settings";
 import { renderEmail, type EmailData, type EmailTemplate } from "./emailTemplates";
 import { todayInAccra } from "../src/lib/domain/time";
@@ -17,6 +18,8 @@ const templateValidator = v.union(
   v.literal("rescheduled"),
   v.literal("reminder"),
   v.literal("owner_new_booking"),
+  v.literal("payment_unplaced"),
+  v.literal("owner_payment_unplaced"),
 );
 
 function siteUrl(): string {
@@ -43,11 +46,11 @@ export const emailData = internalQuery({
       dietaryNotes: b.dietaryNotes,
       total: b.total,
       amountPaid: b.amountPaid - b.amountRefunded,
-      balance: Math.max(0, b.total - b.amountPaid + b.amountRefunded),
+      balance: balanceDue(b),
       status: b.status,
-      customerName: c.name,
+      customerName: b.customerName ?? c.name,
       customerEmail: c.email,
-      customerPhone: c.phone,
+      customerPhone: b.customerPhone ?? c.phone,
       confirmationUrl: `${base}/book/confirmation/${b.reference}?t=${b.accessToken}`,
       icsUrl: `${base}/api/ics/${b.reference}?t=${b.accessToken}`,
       dashboardUrl: `${base}/dashboard/bookings/${b._id}`,
@@ -99,8 +102,9 @@ export const sendReminders = internalAction({
   handler: async (ctx) => {
     const target = format(addDays(parse(todayInAccra(), "yyyy-MM-dd", new Date()), 2), "yyyy-MM-dd");
     const ids = await ctx.runQuery(internal.emails.bookingsForReminder, { date: target });
-    for (const bookingId of ids) {
-      await ctx.runAction(internal.emails.send, { template: "reminder", bookingId });
+    // One job each, so a failed email can't stop the rest. Spaced out for Resend's rate limit.
+    for (const [i, bookingId] of ids.entries()) {
+      await ctx.scheduler.runAfter(i * 600, internal.emails.send, { template: "reminder", bookingId });
     }
   },
 });

@@ -1,10 +1,11 @@
+import { ConvexError } from "convex/values";
 import type { PaymentProvider, VerifiedCharge } from "./provider";
 
 const API = "https://api.paystack.co";
 
 function secret(): string {
   const key = process.env.PAYSTACK_SECRET_KEY;
-  if (!key) throw new Error("Online payments aren't set up yet (missing PAYSTACK_SECRET_KEY).");
+  if (!key) throw new ConvexError("Online payments aren't set up yet (missing PAYSTACK_SECRET_KEY).");
   return key;
 }
 
@@ -78,7 +79,7 @@ export const paystack: PaymentProvider = {
       data?: { authorization_url: string; reference: string };
     };
     if (!res.ok || !json.status || !json.data) {
-      throw new Error(`Paystack couldn't start the payment: ${json.message}`);
+      throw new ConvexError(`Paystack couldn't start the payment: ${json.message}`);
     }
     return { redirectUrl: json.data.authorization_url, reference: json.data.reference };
   },
@@ -89,7 +90,7 @@ export const paystack: PaymentProvider = {
     });
     const json = (await res.json()) as { status: boolean; message: string; data?: PaystackTx };
     if (!res.ok || !json.status || !json.data) {
-      throw new Error(`Paystack verify failed: ${json.message}`);
+      throw new ConvexError(`Paystack verify failed: ${json.message}`);
     }
     return toCharge(json.data);
   },
@@ -113,7 +114,7 @@ export const paystack: PaymentProvider = {
       body: JSON.stringify({ transaction: reference, amount }),
     });
     const json = (await res.json()) as { status: boolean; message: string };
-    if (!res.ok || !json.status) throw new Error(`Paystack refund failed: ${json.message}`);
+    if (!res.ok || !json.status) throw new ConvexError(`Paystack refund failed: ${json.message}`);
   },
 };
 

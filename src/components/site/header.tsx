@@ -56,17 +56,17 @@ export function SiteHeader() {
   }
 
   return (
-    <header
-      className={cn(
-        "sticky top-0 z-40 border-b bg-cloud/95 backdrop-blur-sm transition-colors duration-200",
-        scrolled || open ? "border-horizon" : "border-transparent",
-      )}
-    >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-        <Link href="/" aria-label="Sonia Brown home" onClick={() => setOpen(false)}>
+    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5">
+      <div
+        className={cn(
+          "mx-auto flex h-16 max-w-[78rem] items-center justify-between rounded-full bg-white pl-3 pr-2.5 transition-shadow duration-200",
+          scrolled || open ? "shadow-[0_10px_30px_-8px_rgba(11,34,57,0.28)]" : "shadow-[0_2px_10px_-2px_rgba(11,34,57,0.12)]",
+        )}
+      >
+        <Link href="/" aria-label="Sonia Brown home" onClick={() => setOpen(false)} className="rounded-full">
           <Wordmark />
         </Link>
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
           {nav.map((n) => (
             <Link
               key={n.href}
@@ -74,37 +74,42 @@ export function SiteHeader() {
               onClick={(e) => onNavClick(e, n.href)}
               aria-current={pathname === n.href ? "page" : undefined}
               className={cn(
-                "py-2 text-[15px] text-night-sky/70 underline-offset-8 transition-colors hover:text-night-sky",
-                pathname === n.href && "text-night-sky underline decoration-sky decoration-2",
+                "rounded-full px-4 py-2 text-[15px] font-medium text-night-sky/80 transition-colors hover:bg-sky-mist hover:text-night-sky",
+                pathname === n.href && "bg-sky-mist text-night-sky",
               )}
             >
               {n.label}
             </Link>
           ))}
-          <Button asChild size="sm" className="ml-1 px-5">
+          <Button asChild className="ml-2 px-6">
             <Link href="/book">Book Sonia</Link>
           </Button>
         </nav>
         <div className="flex items-center gap-1 md:hidden">
-          <Button asChild size="sm">
+          <Button asChild className="px-5">
             <Link href="/book">Book</Link>
           </Button>
           <button
-            className="flex size-11 items-center justify-center rounded-[var(--radius-control)] transition-colors hover:bg-raised"
+            className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-raised"
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
           >
-            {open ? <X className="size-5" strokeWidth={1.5} /> : <Menu className="size-5" strokeWidth={1.5} />}
+            {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </div>
       </div>
       {open && (
-        <nav className="border-t border-horizon bg-cloud px-5 pb-4 pt-1 md:hidden" aria-label="Mobile">
-          <ul className="divide-y divide-horizon">
+        <nav className="absolute inset-x-3 top-[5.25rem] rounded-[1.75rem] bg-white p-3 shadow-[0_18px_40px_-10px_rgba(11,34,57,0.35)] sm:inset-x-5 md:hidden" aria-label="Mobile">
+          <ul>
             {nav.map((n) => (
               <li key={n.href}>
-                <Link href={n.href} onClick={(e) => onNavClick(e, n.href)} className="block py-4 text-lg">
+                <Link
+                  href={n.href}
+                  onClick={(e) => onNavClick(e, n.href)}
+                  aria-current={pathname === n.href ? "page" : undefined}
+                  className={cn("block rounded-2xl px-4 py-3.5 font-display text-2xl font-semibold", pathname === n.href && "bg-sky-mist")}
+                >
                   {n.label}
                 </Link>
               </li>

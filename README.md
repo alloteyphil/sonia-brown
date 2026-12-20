@@ -20,17 +20,18 @@ CSS variables in [`src/app/globals.css`](src/app/globals.css).
 
 | Token | Hex | Use |
 |---|---|---|
-| Night Sky | `#0B2239` | Text, dark surfaces, footer |
+| Night Sky | `#0B2239` | Text, primary buttons, dark surfaces |
 | Cloud | `#F5F9FD` | Page background |
-| Harbour Blue | `#1C6DB5` | Primary buttons (5.4:1 with white, WCAG AA) |
+| Harbour Blue | `#1C6DB5` | Links, focus rings, selected states (5.4:1 with white, WCAG AA) |
 | Harbour Deep | `#14548C` | Hover / pressed |
-| **Sky** | `#7CC3EE` | Signature accent: highlights, illustrations, rules |
+| **Sky** | `#7CC3EE` | The tabletop: heroes, the closing band, feature tiles |
 | Sky Mist | `#DDEFFB` | Tinted cards, selected states |
 | Horizon | `#E2EAF2` | Borders |
 | Sunlight | `#F2B544` | Tiny warm accent ("today", badges) |
 
-- Type: **Fraunces** (display) + **DM Sans** (body), self-hosted via Fontsource.
-- Wordmark "Sonia Brown / Private Chef & Catering" and an **SB** monogram with a sky-blue horizon line ([`src/components/site/logo.tsx`](src/components/site/logo.tsx), [`src/app/icon.svg`](src/app/icon.svg)).
+- Idea: **a blue table with real plates on it**. Plates are cut out of overhead photos (`plates` in the photo script) and placed with [`Plate`](src/components/site/plate.tsx). Keep them apart: plates on a table don't overlap.
+- Type: **Gabarito** (display) + **DM Sans** (body), self-hosted via Fontsource.
+- Wordmark "Sonia Brown / Private Chef & Catering" and an **SB** monogram on a sky-blue plate ([`src/components/site/logo.tsx`](src/components/site/logo.tsx), [`src/app/icon.svg`](src/app/icon.svg)).
 - Tagline: *Cooked for you, at your table.*
 - Voice: first person from Sonia. Copy lives in [`src/brand/content.ts`](src/brand/content.ts).
 
@@ -66,11 +67,13 @@ proxies `/api/auth/*` to it. No third-party auth account is needed.
 2. `npx convex env set BETTER_AUTH_SECRET "$(openssl rand -base64 32)"`
 3. `npx convex env set SITE_URL http://localhost:3000`
 4. `npx convex env set OWNER_EMAILS sonia@example.com`
-5. Visit `/sign-in` → "First time? Create your account".
+5. Visit `/sign-in` → "First time, or forgot your password?" and use the link we email
+   you to set a password. That also verifies the address. On localhost without a Resend
+   key the link is in the Convex logs; anywhere else a missing key is shown as an error.
 
-Anyone can create an account for testing. Dashboard access is enforced on every
-Convex call and is denied unless the signed-in email is listed in
-`OWNER_EMAILS` (`convex/lib/auth.ts`).
+Only emails in `OWNER_EMAILS` can have an account or be sent a link. Dashboard access
+is enforced on every Convex call and is denied unless the signed-in email is listed
+there and verified (`convex/lib/auth.ts`).
 
 ### 2. Paystack (test mode)
 
@@ -118,6 +121,9 @@ Paystack. A scheduled function releases it if unpaid (plus a 30-minute sweep as
 a safety net). If a payment arrives late and the slot is still free, the booking
 is revived; if not, it's flagged "needs attention" for a refund.
 
+**Pay-later requests** block their slot for 48 hours after they're made or rescheduled.
+After that the slot reopens. Confirming a booking always checks for an overlap.
+
 **Availability** (`src/lib/domain/availability.ts`) respects weekly hours,
 blocked dates, minimum notice, max bookings per day, a travel/cleanup buffer
 between bookings, slot interval and how far ahead people can book.
@@ -144,8 +150,8 @@ lines later without changing totals logic. Bookings snapshot the service name
 and price so editing a service never changes past bookings.
 
 ### Security
-Server-side Zod validation, rate limits on booking (per email + global) and the
-webhook (per IP), owner allowlist on sign-up and every dashboard function, session-cookie route
+Server-side Zod validation, rate limits on booking (per IP, per email and global) and the
+webhook and sign-in (per IP), verified owner email required by every dashboard function, session-cookie route
 protection (`src/proxy.ts`), unguessable access tokens on guest confirmation
 links, no secrets in the client, basic security headers.
 

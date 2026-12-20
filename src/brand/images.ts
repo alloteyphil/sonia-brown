@@ -24,6 +24,14 @@ export const images = {
     "weekly-meal-prep": { src: "/images/service-meal-prep-boxes.jpg", alt: "Stacked meal prep containers of rice, vegetables and chicken" },
     "event-catering": { src: "/images/service-catering.jpg", alt: "Guests serving themselves from a buffet of chafing dishes" },
   } as Record<string, { src: string; alt: string }>,
+  /** Cut out of overhead photos by `npm run photos` (see `plates` in the script). */
+  plates: {
+    friedRice: { src: "/images/plate-fried-rice.webp", alt: "A plate of Ghana-style fried rice with an omelette, salad and shito" },
+    waakye: { src: "/images/plate-waakye.webp", alt: "A plate of waakye with a boiled egg" },
+    macCheese: { src: "/images/plate-mac-cheese.webp", alt: "A skillet of baked mac and cheese" },
+    plantain: { src: "/images/plate-plantain.webp", alt: "A plate of fried ripe plantain" },
+    shrimpGrits: { src: "/images/plate-shrimp-grits.webp", alt: "A bowl of shrimp and grits" },
+  },
   // Laid out in 3 columns, top to bottom: keep each run of three as one tall + two squares
   // so the columns end level, and keep similar shots apart.
   gallery: [
